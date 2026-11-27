@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node test-generate.js",
+    "postinstall": "node scripts/fix-linebreak.js"
   },
   "keywords": [],
   "author": "",
@@ -12,10 +13,10 @@
   "dependencies": {
     "docx": "^9.16.1",
     "pdfkit": "^0.21.0",
-    "pptxgenjs": "^4.0.1"
+    "pptxgenjs": "^4.0.1",
+    "linebreak-real": "npm:linebreak@1.1.0"
   },
   "overrides": {
-    "fontkit": "2.0.4",
-    "linebreak": "file:/home/claude/karya-ilmiah-app/engine/vendor/linebreak-shim"
+    "fontkit": "2.0.4"
   }
 }
