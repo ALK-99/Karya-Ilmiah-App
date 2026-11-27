@@ -1,0 +1,196 @@
+/*
+  Rencana desain singkat (bukan bawaan template AI generik):
+  - Palet: krem naskah (#F6F3EC) + tinta gelap (#23211D) + satu warna sorot
+    merah-marun akademik (#7A2E2E) untuk aksi utama & indikator aktif.
+  - Huruf: UI pakai sans-serif sistem (netral, mudah dibaca di layar),
+    area judul/preview dokumen pakai serif (Georgia) - menegaskan "ini
+    akan jadi dokumen cetak", bukan sekadar form biasa.
+  - Satu warna sorot saja, garis tepi tipis bukan bayangan abu-abu tebal,
+    tanpa gradasi ungu, tanpa ikon emoji.
+*/
+
+:root {
+  --krem: #f6f3ec;
+  --krem-panel: #fbf9f4;
+  --tinta: #23211d;
+  --tinta-muda: #5a564c;
+  --garis: #ddd6c6;
+  --marun: #7a2e2e;
+  --marun-gelap: #5e2222;
+  --hijau-status: #2f6f4e;
+  --merah-error: #a33434;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  background: var(--krem);
+  color: var(--tinta);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px;
+  background: var(--tinta);
+  color: var(--krem);
+  flex-shrink: 0;
+}
+
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-mark {
+  background: var(--marun);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 3px;
+  letter-spacing: 0.5px;
+}
+.brand-text { font-size: 15px; font-weight: 600; }
+.brand-sub { font-weight: 400; color: #c9c4b6; font-size: 13px; }
+
+.topbar-actions { display: flex; gap: 8px; }
+
+.btn {
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 7px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-ghost {
+  background: transparent;
+  border-color: #52503f;
+  color: var(--krem);
+}
+.btn-ghost:not(:disabled):hover { background: #3a3730; }
+.btn-primary {
+  background: var(--marun);
+  color: #fff;
+}
+.btn-primary:not(:disabled):hover { background: var(--marun-gelap); }
+
+.layout {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.panel-pengaturan {
+  width: 300px;
+  flex-shrink: 0;
+  background: var(--krem-panel);
+  border-right: 1px solid var(--garis);
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.panel-editor {
+  flex: 1;
+  padding: 16px 24px;
+  overflow-y: auto;
+}
+
+.panel-title {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--tinta-muda);
+  margin: 0 0 14px 0;
+}
+
+.field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tinta-muda);
+  margin: 12px 0 4px 0;
+}
+
+.input {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--garis);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--tinta);
+  font-size: 13px;
+  font-family: inherit;
+}
+.input:focus { outline: 2px solid var(--marun); outline-offset: 1px; }
+
+.divider { border: none; border-top: 1px solid var(--garis); margin: 16px 0; }
+
+.status-note {
+  font-size: 11.5px;
+  color: var(--tinta-muda);
+  margin: 4px 0 0 0;
+  line-height: 1.4;
+}
+.status-note.draft { color: var(--merah-error); font-weight: 600; }
+.status-note.verified { color: var(--hijau-status); font-weight: 600; }
+
+.hint {
+  font-size: 12.5px;
+  color: var(--tinta-muda);
+  margin: 0 0 16px 0;
+}
+
+.daftar-bab { display: flex; flex-direction: column; gap: 16px; }
+
+.kartu-bab {
+  background: var(--krem-panel);
+  border: 1px solid var(--garis);
+  border-radius: 6px;
+  padding: 14px 16px;
+}
+
+.kartu-bab-judul {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  font-size: 15px;
+  margin-bottom: 8px;
+  color: var(--tinta);
+}
+
+.kartu-bab textarea {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+  border: 1px solid var(--garis);
+  border-radius: 4px;
+  padding: 10px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--tinta);
+}
+.kartu-bab textarea:focus { outline: 2px solid var(--marun); outline-offset: 1px; }
+
+.pesan-error {
+  margin-top: 14px;
+  background: #f6e4e1;
+  border: 1px solid var(--merah-error);
+  color: var(--merah-error);
+  padding: 8px 10px;
+  border-radius: 4px;
+  font-size: 12.5px;
+}
+
+.statusbar {
+  flex-shrink: 0;
+  padding: 6px 18px;
+  background: var(--krem-panel);
+  border-top: 1px solid var(--garis);
+  font-size: 12px;
+  color: var(--tinta-muda);
+}

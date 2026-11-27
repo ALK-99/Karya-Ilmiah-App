@@ -1,0 +1,9 @@
+{
+  "name": "linebreak",
+  "version": "1.1.0",
+  "description": "Shim lokal - pdfkit 0.21.0 mengharapkan require('linebreak').LineBreaker (property bernama), tapi package 'linebreak' resmi di npm (versi berapa pun, dicek 0.1.0 s/d 2.0.0) hanya expose module.exports = LineBreaker langsung tanpa property bernama. Shim ini memasang ulang property itu supaya pdfkit tidak crash dengan 'linebreak.LineBreaker is not a constructor'.",
+  "main": "index.js",
+  "dependencies": {
+    "linebreak-real": "npm:linebreak@1.1.0"
+  }
+}

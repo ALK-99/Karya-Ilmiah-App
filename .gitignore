@@ -1,0 +1,13 @@
+# Dependensi - dipasang ulang otomatis lewat `npm install` (lokal maupun CI)
+engine/node_modules/
+gui/node_modules/
+
+# Hasil build - dibuat ulang otomatis, jangan di-commit
+engine/test-output/
+gui/dist/
+gui/test-output-gui/
+gui/test-output-screenshot-*.png
+
+# File sistem/editor
+.DS_Store
+*.log

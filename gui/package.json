@@ -1,0 +1,60 @@
+{
+  "name": "karya-ilmiah-gui",
+  "version": "0.1.0",
+  "description": "Aplikasi desktop Tools Karya Ilmiah 1 in 5 - Tahap 1 (Bahasa Indonesia)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win --x64 --publish never",
+    "test:gui": "xvfb-run -a node test-gui.js"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3",
+    "playwright": "^1.63.0"
+  },
+  "build": {
+    "appId": "com.alkar.toolskaryailmiah",
+    "productName": "Tools Karya Ilmiah",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../engine",
+        "to": "engine",
+        "filter": [
+          "**/*",
+          "!test-output/**",
+          "!test-generate.js"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "ToolsKaryaIlmiah-Setup-${version}.${ext}",
+      "createStartMenuShortcut": true,
+      "uninstallDisplayName": "Tools Karya Ilmiah"
+    },
+    "portable": {
+      "artifactName": "ToolsKaryaIlmiah-Portable-${version}.${ext}"
+    },
+    "electronLanguages": ["id", "en-US"]
+  }
+}

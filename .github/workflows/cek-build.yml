@@ -1,0 +1,23 @@
+name: Cek Kompilasi & Uji Mesin
+
+# Memeriksa kode setiap push ke main supaya error ketahuan sebelum membuat rilis.
+on:
+  push:
+    branches: [main]
+    paths: ['engine/**', 'gui/**']
+  workflow_dispatch:
+
+jobs:
+  uji-mesin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Pasang dependensi mesin
+        working-directory: engine
+        run: npm install
+      - name: Jalankan uji mesin (generate docx/pdf/pptx contoh)
+        working-directory: engine
+        run: node test-generate.js

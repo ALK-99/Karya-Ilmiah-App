@@ -1,0 +1,29 @@
+TOOLS KARYA ILMIAH - Tahap 1 (Bahasa Indonesia)
+=================================================
+
+CARA PAKAI
+----------
+1. Jalankan "ToolsKaryaIlmiah-0.1.0-portable.exe" di Windows (cukup double-click,
+   tidak perlu install apa-apa, tidak perlu internet).
+2. Kalau Windows SmartScreen muncul peringatan biru "Windows protected your PC":
+   klik "More info" -> "Run anyway".
+   Ini BUKAN virus - ini muncul karena file belum ditandatangani dengan
+   sertifikat developer berbayar (code signing certificate harganya jutaan
+   rupiah/tahun, belum perlu di tahap ini). Semua software gratis/open-source
+   baru biasanya kena peringatan yang sama.
+3. Pilih jenis karya ilmiah, pilih template, isi judul & isi tiap BAB, lalu
+   klik Ekspor Word/PDF/PowerPoint.
+
+STATUS TAHAP INI
+----------------
+- Baru mendukung Bahasa Indonesia (Arab & Inggris menyusul di tahap berikutnya)
+- 5 jenis karya ilmiah: Skripsi, Tesis, Disertasi, Jurnal, Makalah
+- 2 template: STAI Ali bin Abi Thalib (DRAFT - lihat peringatan merah di
+  aplikasi) dan format umum APA Indonesia (sudah terverifikasi)
+- Belum ada pencarian referensi otomatis (CrossRef/Zotero) - itu tahap
+  selanjutnya
+
+KALAU ADA MASALAH
+------------------
+Kalau aplikasi tidak mau terbuka sama sekali, atau keluar pesan error, foto
+layarnya dan kirim ke Claude supaya bisa diperbaiki.

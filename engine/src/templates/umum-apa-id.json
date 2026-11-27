@@ -1,0 +1,25 @@
+{
+  "id": "umum-apa-id",
+  "nama": "Format Umum Indonesia - Bodynote APA (pola UI/UGM/UMA)",
+  "bahasa": "id",
+  "status": "VERIFIED_FROM_PUBLIC_GUIDELINES",
+  "sumber": [
+    "Pedoman Teknis Penulisan Tugas Akhir Universitas Indonesia 2017",
+    "Pedoman Penulisan Skripsi Universitas Medan Area",
+    "Pola umum lintas-kampus (margin 4-4-3-3, TNR 12, spasi 1.5)"
+  ],
+  "kertas": {
+    "ukuran": "A4",
+    "marginCm": { "atas": 4, "bawah": 3, "kiri": 4, "kanan": 3 }
+  },
+  "font": {
+    "nama": "Times New Roman",
+    "ukuranIsi": 12,
+    "ukuranJudulBab": 14
+  },
+  "spasiBaris": 1.5,
+  "spasiDaftarPustaka": 1,
+  "perataan": "justify",
+  "sistemKutipan": "bodynote-apa",
+  "jenisDidukung": ["makalah", "skripsi", "tesis", "disertasi", "jurnal"]
+}

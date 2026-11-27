@@ -1,0 +1,36 @@
+{
+  "id": "stai-ali-ar",
+  "nama": "STAI Ali bin Abi Thalib Surabaya - Skripsi Bahasa Arab (Prodi Pendidikan Bahasa Arab)",
+  "bahasa": "ar",
+  "status": "VERIFIED_FROM_OFFICIAL_PDF",
+  "sumber": [
+    "Pedoman Penulisan Skripsi Bahasa Arab, Program Studi Pendidikan Bahasa Arab, STAI Ali bin Abi Thalib Surabaya, 2013 (file diserahkan Alkar)"
+  ],
+  "arahTeks": "rtl",
+  "kertas": {
+    "ukuran": "A4",
+    "ukuranCm": { "lebar": 21.5, "tinggi": 29.7 },
+    "marginCm": { "atas": 4, "bawah": 3, "kanan": 4, "kiri": 3 }
+  },
+  "catatanMargin": "Margin dibalik dari pola Latin karena teks Arab RTL: sisi 'mulai menulis' (kanan) dapat margin 4cm sama seperti sisi atas, bukan sisi kiri.",
+  "font": {
+    "nama": "Traditional Arabic",
+    "fontGantiOpenSource": "Amiri",
+    "catatanFont": "Pedoman asli minta 'Traditional Arabic' (font bawaan Windows/Office, bukan open source). Supaya tampil sama persis di Windows, Android, dan web, mesin ini memakai 'Amiri' (open source, gratis, gaya naskh klasik yang paling mendekati Traditional Arabic) sebagai pengganti. Kalau dibuka di Windows dengan Traditional Arabic terpasang, hasil akhir bisa di-convert memakai font asli tanpa mengubah tata letak lain.",
+    "ukuranIsi": 18,
+    "ukuranJudulBab": 20
+  },
+  "spasiBaris": 1,
+  "indentAlineaBaru": { "cm": 1.27 },
+  "perataan": "justify",
+  "sistemKutipan": "footnote-arab",
+  "catatanKutipan": "Memakai istilah footnote khas Arab: Ibid -> المرجع نفسه / نفس المرجع, op.cit -> مرجع سابق, loc.cit -> نفس المكان.",
+  "penomoranHalamanAwal": "abjadiyah",
+  "jumlahHalamanMinimal": 60,
+  "referensiMinimal": {
+    "proposal": { "total": 9, "berbahasaArabMinimal": 5 },
+    "skripsiFinal": { "total": 15, "berbahasaArabMinimal": 7 }
+  },
+  "jenisDidukung": ["skripsi"],
+  "catatanCakupan": "Pedoman sumber ini khusus untuk Skripsi Bahasa Arab (S1). Tesis/Disertasi/Jurnal/Makalah berbahasa Arab di STAI Ali belum ada dokumen resminya - memakai aturan BAB III skripsi ini sebagai acuan sementara sampai dikonfirmasi. Dokumen asli juga memuat aturan untuk 'proposal' (rencana penelitian) tapi itu bukan salah satu dari 5 jenis karya ilmiah yang didukung aplikasi (Skripsi/Tesis/Disertasi/Jurnal/Makalah), jadi disimpan di 'referensiMinimal.proposal' sebagai catatan saja, tidak dijadikan pilihan jenis tersendiri."
+}

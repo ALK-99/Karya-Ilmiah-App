@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Tools Karya Ilmiah</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">KI</span>
+      <span class="brand-text">Tools Karya Ilmiah <span class="brand-sub">— Tahap 1 · Bahasa Indonesia</span></span>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-word" class="btn btn-ghost" disabled>Ekspor Word</button>
+      <button id="btn-pdf" class="btn btn-ghost" disabled>Ekspor PDF</button>
+      <button id="btn-ppt" class="btn btn-primary" disabled>Ekspor PowerPoint</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel-pengaturan">
+      <h2 class="panel-title">Pengaturan Awal</h2>
+
+      <label class="field-label" for="sel-jenis">Jenis karya ilmiah</label>
+      <select id="sel-jenis" class="input"></select>
+
+      <label class="field-label" for="sel-template">Template format kampus</label>
+      <select id="sel-template" class="input"></select>
+      <p id="template-status" class="status-note"></p>
+
+      <hr class="divider" />
+
+      <label class="field-label" for="inp-judul">Judul</label>
+      <input id="inp-judul" class="input" type="text" placeholder="Judul karya ilmiah..." />
+
+      <label class="field-label" for="inp-penulis">Nama penulis</label>
+      <input id="inp-penulis" class="input" type="text" value="Alkar" />
+
+      <label class="field-label" for="inp-nim">NIM</label>
+      <input id="inp-nim" class="input" type="text" placeholder="Nomor induk mahasiswa" />
+
+      <label class="field-label" for="inp-institusi">Institusi</label>
+      <input id="inp-institusi" class="input" type="text" value="STAI Ali bin Abi Thalib Surabaya" />
+
+      <div id="pesan-error" class="pesan-error" hidden></div>
+    </aside>
+
+    <section class="panel-editor">
+      <h2 class="panel-title">Isi Naskah per BAB</h2>
+      <p class="hint">Pisahkan tiap paragraf dengan baris kosong. Kerangka BAB mengikuti jenis karya ilmiah yang dipilih.</p>
+      <div id="daftar-bab" class="daftar-bab"></div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="status-text">Siap.</span>
+  </footer>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

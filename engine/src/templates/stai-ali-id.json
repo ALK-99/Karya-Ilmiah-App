@@ -1,0 +1,21 @@
+{
+  "id": "stai-ali-id",
+  "nama": "STAI Ali bin Abi Thalib Surabaya (Bahasa Indonesia)",
+  "bahasa": "id",
+  "status": "DRAFT_PERLU_VERIFIKASI",
+  "catatanStatus": "Angka di bawah ini BELUM dikonfirmasi dari buku pedoman resmi STAI Ali bin Abi Thalib Surabaya (pencarian web tidak menemukan dokumennya). Ini pola umum STAI/pesantren yang dipakai sebagai draft sementara. WAJIB diganti dengan angka asli dari buku pedoman kampus sebelum dipakai untuk penyerahan resmi.",
+  "kertas": {
+    "ukuran": "A4",
+    "marginCm": { "atas": 4, "bawah": 3, "kiri": 4, "kanan": 3 }
+  },
+  "font": {
+    "nama": "Times New Roman",
+    "ukuranIsi": 12,
+    "ukuranJudulBab": 14
+  },
+  "spasiBaris": 1.5,
+  "spasiDaftarPustaka": 1,
+  "perataan": "justify",
+  "sistemKutipan": "footnote",
+  "jenisDidukung": ["makalah", "skripsi", "tesis", "disertasi", "jurnal"]
+}

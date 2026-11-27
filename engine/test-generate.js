@@ -1,0 +1,69 @@
+const path = require("path");
+const { muatTemplate } = require("./src/core/templateLoader");
+const { buatKerangka } = require("./src/core/structureBuilder");
+const { renderDocx } = require("./src/core/docxRenderer");
+const { renderPdf } = require("./src/core/pdfRenderer");
+const { renderPptx } = require("./src/core/pptxRenderer");
+
+async function uji(templateId, jenis) {
+  console.log(`\n=== Uji: template="${templateId}" jenis="${jenis}" ===`);
+  const template = muatTemplate(templateId);
+  const bab = buatKerangka(jenis);
+
+  // isi contoh teks supaya tidak kosong-kosong amat
+  bab[0].paragraf = [
+    "Ini adalah contoh paragraf pembuka untuk menguji apakah mesin bisa merender teks panjang dengan rata kiri-kanan (justify) tanpa error, termasuk ketika paragrafnya berisi banyak kalimat berurutan seperti ini.",
+    "Paragraf kedua untuk memastikan spasi antar paragraf konsisten.",
+  ];
+
+  const dataKarya = {
+    judul: `Contoh Judul ${jenis.toUpperCase()} - Uji Mesin Template ${templateId}`,
+    penulis: "Alkar",
+    nim: "000000",
+    institusi: "STAI Ali bin Abi Thalib Surabaya",
+    bab,
+  };
+
+  const outDir = path.join(__dirname, "test-output");
+  const base = `${templateId}_${jenis}`;
+
+  const docxPath = await renderDocx(dataKarya, template, path.join(outDir, `${base}.docx`));
+  const pdfPath = await renderPdf(dataKarya, template, path.join(outDir, `${base}.pdf`));
+  const pptxPath = await renderPptx(dataKarya, template, path.join(outDir, `${base}.pptx`));
+
+  console.log("OK docx:", docxPath);
+  console.log("OK pdf :", pdfPath);
+  console.log("OK pptx:", pptxPath);
+}
+
+async function main() {
+  try {
+    await uji("stai-ali-id", "skripsi");
+    await uji("umum-apa-id", "makalah");
+
+    // uji sengaja salah input - harus gagal dengan pesan jelas, bukan crash aneh
+    try {
+      buatKerangka("jenis-tidak-ada");
+      console.error("GAGAL: seharusnya error tapi tidak error");
+      process.exitCode = 1;
+    } catch (e) {
+      console.log("\nOK validasi jenis salah ditangkap dengan benar:", e.message);
+    }
+
+    try {
+      muatTemplate("template-tidak-ada");
+      console.error("GAGAL: seharusnya error tapi tidak error");
+      process.exitCode = 1;
+    } catch (e) {
+      console.log("OK validasi template salah ditangkap dengan benar:", e.message);
+    }
+
+    console.log("\n=== SEMUA UJI SELESAI TANPA CRASH ===");
+  } catch (err) {
+    console.error("\n!!! ADA ERROR TAK TERDUGA !!!");
+    console.error(err);
+    process.exitCode = 1;
+  }
+}
+
+main();
