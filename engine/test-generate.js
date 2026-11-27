@@ -1,4 +1,5 @@
 const path = require("path");
+const fs = require("fs");
 const { muatTemplate } = require("./src/core/templateLoader");
 const { buatKerangka } = require("./src/core/structureBuilder");
 const { renderDocx } = require("./src/core/docxRenderer");
@@ -25,6 +26,7 @@ async function uji(templateId, jenis) {
   };
 
   const outDir = path.join(__dirname, "test-output");
+  fs.mkdirSync(outDir, { recursive: true }); // folder ini sengaja tidak ikut di-commit (lihat .gitignore)
   const base = `${templateId}_${jenis}`;
 
   const docxPath = await renderDocx(dataKarya, template, path.join(outDir, `${base}.docx`));
