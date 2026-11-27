@@ -58,12 +58,20 @@ jobs:
           name: ToolsKaryaIlmiah-Windows
           path: |
             gui/dist/*.exe
+            gui/dist/*.yml
+            gui/dist/*.blockmap
 
       - name: Lampirkan ke Release
+        # latest.yml & *.blockmap WAJIB ikut ter-upload - itu manifest yang
+        # dibaca electron-updater di aplikasi orang lain untuk tahu ada versi
+        # baru. Tanpa ini, auto-update tidak akan pernah jalan meski .exe-nya
+        # sendiri sudah benar.
         if: steps.versi.outputs.tag != ''
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.versi.outputs.tag }}
         run: |
-          gh release create "$TAG" gui/dist/*.exe --title "Tools Karya Ilmiah $TAG" --generate-notes || gh release upload "$TAG" gui/dist/*.exe --clobber
+          shopt -s nullglob
+          FILES=(gui/dist/*.exe gui/dist/*.yml gui/dist/*.blockmap)
+          gh release create "$TAG" "${FILES[@]}" --title "Tools Karya Ilmiah $TAG" --generate-notes || gh release upload "$TAG" "${FILES[@]}" --clobber

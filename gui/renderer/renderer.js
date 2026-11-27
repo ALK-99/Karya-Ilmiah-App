@@ -163,6 +163,12 @@ async function eksporSebagai(format) {
 }
 
 async function mulai() {
+  // status pembaruan aplikasi (auto-update) - tidak aktif waktu development,
+  // cuma muncul di aplikasi yang sudah di-install dari .exe
+  if (window.api.onStatusUpdate) {
+    window.api.onStatusUpdate((pesan) => setStatus(pesan));
+  }
+
   const { template, jenis } = await window.api.daftarPilihan();
   daftarTemplateInfo = template;
 

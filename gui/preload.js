@@ -7,4 +7,5 @@ contextBridge.exposeInMainWorld("api", {
   ambilKerangka: (jenis) => ipcRenderer.invoke("app:kerangka", jenis),
   ekspor: (payload) => ipcRenderer.invoke("app:ekspor", payload),
   eksporUji: (payload) => ipcRenderer.invoke("app:ekspor-uji", payload),
+  onStatusUpdate: (callback) => ipcRenderer.on("app:status-update", (event, pesan) => callback(pesan)),
 });

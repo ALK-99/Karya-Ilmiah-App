@@ -40,8 +40,18 @@
     ],
     "win": {
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "icon": "build/icon.ico"
     },
@@ -55,6 +65,19 @@
     "portable": {
       "artifactName": "ToolsKaryaIlmiah-Portable-${version}.${ext}"
     },
-    "electronLanguages": ["id", "en-US"]
+    "electronLanguages": [
+      "id",
+      "en-US"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ALK-99",
+        "repo": "Karya-Ilmiah-App"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const { autoUpdater } = require("electron-updater");
 
 // Lokasi folder "engine" beda antara mode development dan aplikasi yang
 // sudah di-build jadi .exe:
@@ -44,7 +45,64 @@ function buatWindow() {
   // mainWindow.webContents.openDevTools();
 }
 
-app.whenReady().then(buatWindow);
+app.whenReady().then(() => {
+  buatWindow();
+  aturAutoUpdate();
+});
+
+// ---------- Auto-update lewat GitHub Releases ----------
+// PENTING: ini cuma berlaku untuk versi INSTALLER (ToolsKaryaIlmiah-Setup-x.y.z.exe),
+// bukan versi Portable. Versi Portable tetap harus di-download manual tiap rilis
+// baru, karena aplikasi portable tidak "terpasang" di lokasi tetap yang bisa
+// ditimpa otomatis. Ini keterbatasan electron-updater sendiri, bukan pilihan kami.
+function kirimStatusUpdateKeWindow(pesan) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("app:status-update", pesan);
+  }
+}
+
+function aturAutoUpdate() {
+  if (!app.isPackaged) return; // jangan cek update waktu development
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on("checking-for-update", () => {
+    kirimStatusUpdateKeWindow("Memeriksa pembaruan...");
+  });
+  autoUpdater.on("update-available", (info) => {
+    kirimStatusUpdateKeWindow(`Versi baru ${info.version} ditemukan, mengunduh di latar belakang...`);
+  });
+  autoUpdater.on("update-not-available", () => {
+    kirimStatusUpdateKeWindow("Aplikasi sudah versi terbaru.");
+  });
+  autoUpdater.on("error", (err) => {
+    // Gagal cek update (misal tidak ada internet) TIDAK BOLEH mengganggu
+    // pemakaian aplikasi - cukup dicatat, jangan sampai bikin aplikasi error.
+    kirimStatusUpdateKeWindow("Tidak bisa memeriksa pembaruan (cek koneksi internet).");
+    console.error("Auto-update error:", err == null ? "unknown" : (err.stack || err).toString());
+  });
+  autoUpdater.on("update-downloaded", (info) => {
+    kirimStatusUpdateKeWindow(`Versi ${info.version} sudah diunduh - akan terpasang otomatis saat aplikasi ditutup.`);
+    dialog
+      .showMessageBox(mainWindow, {
+        type: "info",
+        title: "Pembaruan siap dipasang",
+        message: `Tools Karya Ilmiah versi ${info.version} sudah diunduh.`,
+        detail: "Pasang sekarang (aplikasi akan restart) atau nanti saat aplikasi ditutup sendiri?",
+        buttons: ["Pasang Sekarang", "Nanti"],
+        defaultId: 0,
+        cancelId: 1,
+      })
+      .then((hasil) => {
+        if (hasil.response === 0) autoUpdater.quitAndInstall();
+      });
+  });
+
+  autoUpdater.checkForUpdates().catch((err) => {
+    console.error("Gagal memulai pengecekan update:", err.message);
+  });
+}
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
