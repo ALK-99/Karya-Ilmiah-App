@@ -136,6 +136,30 @@ async function main() {
   await win.screenshot({ path: path.join(__dirname, "test-output-screenshot-3-arab.png"), fullPage: true });
   console.log("Screenshot bahasa Arab disimpan.");
 
+  console.log("\n=== Uji 9: Mode gelap (prefers-color-scheme) ===");
+  await win.emulateMedia({ colorScheme: "dark" });
+  await tunggu(300);
+  const warnaLatarGelap = await win.$eval("body", (el) => getComputedStyle(el).backgroundColor);
+  console.log("Warna latar body saat mode gelap:", warnaLatarGelap);
+  // Latar terang kita #f6f3ec = rgb(246, 243, 236). Kalau mode gelap tidak
+  // berefek, warnanya akan sama persis dengan itu - jadi itu yang dicek.
+  if (warnaLatarGelap === "rgb(246, 243, 236)") {
+    throw new Error("Mode gelap tidak berefek - latar body masih warna mode terang");
+  }
+  const warnaLatarTextarea = await win.$eval(".kartu-bab textarea", (el) => getComputedStyle(el).backgroundColor);
+  if (warnaLatarTextarea === "rgb(255, 255, 255)") {
+    throw new Error("Mode gelap tidak berefek ke textarea isi BAB - masih putih");
+  }
+  await win.screenshot({ path: path.join(__dirname, "test-output-screenshot-4-gelap.png"), fullPage: true });
+  console.log("Screenshot mode gelap disimpan.");
+
+  await win.emulateMedia({ colorScheme: "light" });
+  await tunggu(300);
+  const warnaLatarKembaliTerang = await win.$eval("body", (el) => getComputedStyle(el).backgroundColor);
+  if (warnaLatarKembaliTerang !== "rgb(246, 243, 236)") {
+    throw new Error("Mode terang tidak kembali normal setelah dites gelap - kemungkinan ada CSS yang salah override");
+  }
+
   await app.close();
   console.log("\n=== SEMUA UJI GUI SELESAI TANPA ERROR ===");
 }

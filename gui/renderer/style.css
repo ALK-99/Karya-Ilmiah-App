@@ -19,6 +19,32 @@
   --marun-gelap: #5e2222;
   --hijau-status: #2f6f4e;
   --merah-error: #a33434;
+  --input-bg: #fff;
+  --error-bg: #f6e4e1;
+}
+
+/*
+  Mode gelap: ikut preferensi sistem (prefers-color-scheme), bukan
+  sekadar abu-abu generik - tetap palet "naskah", cuma dibalik ke
+  kertas gelap + tinta krem, dengan warna sorot marun yang sama
+  (dinaikkan sedikit terangnya supaya kontrasnya tetap cukup di latar
+  gelap). Semua elemen lain (layout, ukuran, border-radius) tidak
+  berubah - cuma token warna di :root yang ditimpa.
+*/
+@media (prefers-color-scheme: dark) {
+  :root {
+    --krem: #1c1a16;
+    --krem-panel: #242019;
+    --tinta: #efe9da;
+    --tinta-muda: #a79f8c;
+    --garis: #3c3728;
+    --marun: #b2504a;
+    --marun-gelap: #8f3c37;
+    --hijau-status: #5cbf8c;
+    --merah-error: #e0847a;
+    --input-bg: #171512;
+    --error-bg: #3a2420;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -121,7 +147,7 @@ body {
   padding: 7px 9px;
   border: 1px solid var(--garis);
   border-radius: 4px;
-  background: #fff;
+  background: var(--input-bg);
   color: var(--tinta);
   font-size: 13px;
   font-family: inherit;
@@ -172,6 +198,7 @@ body {
   font-family: Georgia, "Times New Roman", serif;
   font-size: 13.5px;
   line-height: 1.5;
+  background: var(--input-bg);
   color: var(--tinta);
 }
 .kartu-bab textarea:focus { outline: 2px solid var(--marun); outline-offset: 1px; }
@@ -188,7 +215,7 @@ body.mode-rtl #inp-judul {
 
 .pesan-error {
   margin-top: 14px;
-  background: #f6e4e1;
+  background: var(--error-bg);
   border: 1px solid var(--merah-error);
   color: var(--merah-error);
   padding: 8px 10px;

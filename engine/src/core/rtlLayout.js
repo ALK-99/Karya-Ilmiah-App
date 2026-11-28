@@ -28,6 +28,20 @@
  * meleset. Untuk teks akademik Arab wajar (kalimat + sesekali
  * istilah/angka Latin), hasilnya sudah terbukti benar lewat pengujian
  * visual nyata.
+ *
+ * CATATAN PENTING (dari percobaan yang GAGAL): sempat dicoba ganti
+ * pendekatan di atas dengan "yang lebih resmi" - reshape ke Arabic
+ * Presentation Forms (paket "arabic-reshaper") lalu balik urutan pakai
+ * algoritma Unicode Bidirectional asli (paket "bidi-js"). Setelah
+ * DICOBA DAN DIRENDER (bukan cuma dibaca kodenya), hasilnya malah
+ * HANCUR - huruf jadi berantakan, bukan tersambung benar. Kesimpulan:
+ * font Amiri yang dipakai di sini tidak (atau tidak lengkap) mendukung
+ * blok Arabic Presentation Forms yang dihasilkan "arabic-reshaper", jadi
+ * pendekatan reshape+bidi-js DIBATALKAN dan dikembalikan ke pendekatan
+ * regex+pembalikan-kata di bawah ini, yang sudah terbukti bersih lewat
+ * render+screenshot nyata. Paket "bidi-js" dan "arabic-reshaper" masih
+ * ada di package.json tapi SENGAJA TIDAK DIPAKAI di sini - jangan
+ * dipasang lagi ke file ini tanpa verifikasi visual ulang yang ketat.
  */
 
 const RE_HURUF_ARAB = /[؀-ۿݐ-ݿ]/;
