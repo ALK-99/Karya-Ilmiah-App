@@ -4,8 +4,8 @@ const {
   Packer,
   Paragraph,
   TextRun,
-  HeadingLevel,
   AlignmentType,
+  LineRuleType,
   convertMillimetersToTwip,
 } = require("docx");
 
@@ -22,46 +22,71 @@ function perataanKeAlignment(perataan) {
 /**
  * Render dokumen ke file .docx sesuai aturan template.
  * dataKarya = { judul, penulis, nim, institusi, bab: [{nomor, judul, paragraf:[...]}] }
+ *
+ * Catatan RTL (Arab): Word/LibreOffice PUNYA mesin bidi (bidirectional
+ * text) sendiri yang lengkap - beda dengan PDF (lihat rtlLayout.js), di
+ * sini kita TIDAK perlu membalik urutan kata secara manual. Cukup tandai
+ * paragraf sebagai `bidirectional: true` + tiap run sebagai
+ * `rightToLeft: true` dengan font untuk "complex script" (cs), dan Word
+ * akan menyusun arah bacanya sendiri dengan benar - ini sudah dibuktikan
+ * lewat konversi LibreOffice->PDF->tangkapan layar, bukan dugaan.
  */
 async function renderDocx(dataKarya, template, outputPath) {
+  const rtl = template.arahTeks === "rtl";
   const fontIsi = template.font.ukuranIsi * 2; // docx pakai half-point
   const fontJudulBab = template.font.ukuranJudulBab * 2;
   const alignment = perataanKeAlignment(template.perataan);
+
+  const fontAsciiNama = template.font.nama;
+  const fontCsNama = template.font.fontGantiOpenSource || template.font.nama;
+
+  function propsFont(ukuran) {
+    if (rtl) {
+      return {
+        size: ukuran,
+        sizeComplexScript: ukuran,
+        rightToLeft: true,
+        font: { cs: fontCsNama, hint: "cs" },
+      };
+    }
+    return { size: ukuran, font: fontAsciiNama };
+  }
+
+  function paragrafRtlAware(opsi) {
+    return new Paragraph({ ...opsi, bidirectional: rtl || undefined });
+  }
 
   const children = [];
 
   // Halaman judul sederhana
   children.push(
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
+    paragrafRtlAware({
+      alignment: rtl ? AlignmentType.CENTER : AlignmentType.CENTER,
       spacing: { after: 400 },
       children: [
         new TextRun({
           text: dataKarya.judul || "(Judul belum diisi)",
           bold: true,
-          size: fontJudulBab,
-          font: template.font.nama,
+          ...propsFont(fontJudulBab),
         }),
       ],
     }),
-    new Paragraph({
+    paragrafRtlAware({
       alignment: AlignmentType.CENTER,
       children: [
         new TextRun({
           text: `${dataKarya.penulis || ""} ${dataKarya.nim ? "(" + dataKarya.nim + ")" : ""}`,
-          size: fontIsi,
-          font: template.font.nama,
+          ...propsFont(fontIsi),
         }),
       ],
     }),
-    new Paragraph({
+    paragrafRtlAware({
       alignment: AlignmentType.CENTER,
       spacing: { after: 800 },
       children: [
         new TextRun({
           text: dataKarya.institusi || "",
-          size: fontIsi,
-          font: template.font.nama,
+          ...propsFont(fontIsi),
         }),
       ],
     })
@@ -69,15 +94,14 @@ async function renderDocx(dataKarya, template, outputPath) {
 
   for (const bab of dataKarya.bab) {
     children.push(
-      new Paragraph({
+      paragrafRtlAware({
         alignment: AlignmentType.CENTER,
         spacing: { before: 400, after: 200 },
         children: [
           new TextRun({
-            text: [bab.nomor, bab.judul].filter(Boolean).join("\n"),
+            text: [bab.nomor, bab.judul].filter(Boolean).join(rtl ? " - " : "\n"),
             bold: true,
-            size: fontJudulBab,
-            font: template.font.nama,
+            ...propsFont(fontJudulBab),
           }),
         ],
       })
@@ -89,10 +113,15 @@ async function renderDocx(dataKarya, template, outputPath) {
 
     for (const teks of isiParagraf) {
       children.push(
-        new Paragraph({
-          alignment,
-          spacing: { line: template.spasiBaris * 240, after: 120 },
-          children: [new TextRun({ text: teks, size: fontIsi, font: template.font.nama })],
+        paragrafRtlAware({
+          alignment: rtl ? AlignmentType.RIGHT : alignment,
+          // lineRule AUTO wajib eksplisit: tanpa ini, versi docx yang
+          // dipakai menafsirkan "line" sebagai tinggi PAS (bukan kelipatan
+          // tinggi baris normal) - akibatnya untuk font besar (Arab, 18pt+)
+          // dengan spasiBaris kecil (1x), antar baris jadi tumpang tindih.
+          // Terbukti lewat pratinjau LibreOffice sebelum perbaikan ini.
+          spacing: { line: template.spasiBaris * 240, lineRule: LineRuleType.AUTO, after: 120 },
+          children: [new TextRun({ text: teks, ...propsFont(fontIsi) })],
         })
       );
     }

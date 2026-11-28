@@ -1,4 +1,5 @@
 // Semua elemen yang dipakai berulang
+const selBahasa = document.getElementById("sel-bahasa");
 const selJenis = document.getElementById("sel-jenis");
 const selTemplate = document.getElementById("sel-template");
 const templateStatus = document.getElementById("template-status");
@@ -15,6 +16,17 @@ const btnPpt = document.getElementById("btn-ppt");
 
 let daftarTemplateInfo = [];
 let kerangkaSekarang = []; // array {nomor, judul, paragraf}
+let bahasaSekarang = "id";
+
+const NAMA_BAHASA = { id: "Indonesia", ar: "Arab (العربية)", en: "Inggris (belum tersedia)" };
+
+function jenisUntukBahasa(bahasa) {
+  const set = new Set();
+  for (const t of daftarTemplateInfo) {
+    if (t.bahasa === bahasa) for (const j of t.jenisDidukung) set.add(j);
+  }
+  return [...set];
+}
 
 function tampilkanError(pesan) {
   if (!pesan) {
@@ -54,7 +66,9 @@ function renderTemplateStatus() {
 }
 
 function renderPilihanTemplate(jenisTerpilih) {
-  const cocok = daftarTemplateInfo.filter((t) => t.jenisDidukung.includes(jenisTerpilih));
+  const cocok = daftarTemplateInfo.filter(
+    (t) => t.bahasa === bahasaSekarang && t.jenisDidukung.includes(jenisTerpilih)
+  );
   const pilihanSebelumnya = selTemplate.value;
   selTemplate.innerHTML = "";
 
@@ -95,6 +109,15 @@ function renderKartuBab() {
     const textarea = document.createElement("textarea");
     textarea.placeholder = "Tulis isi BAB ini di sini...";
     textarea.dataset.index = String(idx);
+    if (bahasaSekarang === "ar") {
+      textarea.dir = "rtl";
+      textarea.style.textAlign = "right";
+      textarea.style.fontFamily = "'Amiri', 'Traditional Arabic', serif";
+    } else {
+      textarea.dir = "ltr";
+      textarea.style.textAlign = "";
+      textarea.style.fontFamily = "";
+    }
     textarea.addEventListener("input", () => {
       // pisahkan paragraf berdasarkan baris kosong
       kerangkaSekarang[idx].paragraf = textarea.value
@@ -110,7 +133,7 @@ function renderKartuBab() {
 
 async function muatKerangkaUntukJenis(jenis) {
   tampilkanError(null);
-  const hasil = await window.api.ambilKerangka(jenis);
+  const hasil = await window.api.ambilKerangka(jenis, bahasaSekarang);
   if (!hasil.ok) {
     tampilkanError(hasil.pesan);
     kerangkaSekarang = [];
@@ -121,7 +144,31 @@ async function muatKerangkaUntukJenis(jenis) {
   kerangkaSekarang = hasil.bab;
   renderKartuBab();
   perbaruiStatusTombolEkspor();
-  setStatus(`Kerangka "${jenis}" dimuat: ${kerangkaSekarang.length} BAB.`);
+  setStatus(`Kerangka "${jenis}" (${NAMA_BAHASA[bahasaSekarang] || bahasaSekarang}) dimuat: ${kerangkaSekarang.length} BAB.`);
+}
+
+function renderPilihanJenis() {
+  const jenisTersedia = jenisUntukBahasa(bahasaSekarang);
+  const pilihanSebelumnya = selJenis.value;
+  selJenis.innerHTML = "";
+  for (const j of jenisTersedia) {
+    const opt = document.createElement("option");
+    opt.value = j;
+    opt.textContent = j.charAt(0).toUpperCase() + j.slice(1);
+    selJenis.appendChild(opt);
+  }
+  if (jenisTersedia.includes(pilihanSebelumnya)) selJenis.value = pilihanSebelumnya;
+}
+
+async function gantiBahasa(bahasaBaru) {
+  bahasaSekarang = bahasaBaru;
+  const rtl = bahasaSekarang === "ar";
+  document.body.classList.toggle("mode-rtl", rtl);
+  inpJudul.dir = rtl ? "rtl" : "ltr";
+  inpJudul.style.textAlign = rtl ? "right" : "";
+  renderPilihanJenis();
+  renderPilihanTemplate(selJenis.value);
+  await muatKerangkaUntukJenis(selJenis.value);
 }
 
 function kumpulkanDataKarya() {
@@ -169,16 +216,25 @@ async function mulai() {
     window.api.onStatusUpdate((pesan) => setStatus(pesan));
   }
 
-  const { template, jenis } = await window.api.daftarPilihan();
+  const { template, bahasa } = await window.api.daftarPilihan();
   daftarTemplateInfo = template;
 
-  selJenis.innerHTML = "";
-  for (const j of jenis) {
+  // --- pilihan bahasa (Tahap 1 = Indonesia, Tahap 2 = Arab, Tahap 3 = Inggris belum ada) ---
+  selBahasa.innerHTML = "";
+  for (const b of bahasa) {
     const opt = document.createElement("option");
-    opt.value = j;
-    opt.textContent = j.charAt(0).toUpperCase() + j.slice(1);
-    selJenis.appendChild(opt);
+    opt.value = b;
+    opt.textContent = NAMA_BAHASA[b] || b;
+    selBahasa.appendChild(opt);
   }
+  bahasaSekarang = bahasa[0] || "id";
+  selBahasa.value = bahasaSekarang;
+
+  renderPilihanJenis();
+
+  selBahasa.addEventListener("change", async () => {
+    await gantiBahasa(selBahasa.value);
+  });
 
   selJenis.addEventListener("change", async () => {
     renderPilihanTemplate(selJenis.value);

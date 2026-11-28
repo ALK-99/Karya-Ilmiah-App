@@ -104,6 +104,38 @@ async function main() {
   await win.screenshot({ path: path.join(__dirname, "test-output-screenshot-2-final.png"), fullPage: true });
   console.log("\nScreenshot final disimpan.");
 
+  console.log("\n=== Uji 8: Ganti bahasa ke Arab - jenis & template ikut menyempit ===");
+  const opsiBahasa = await win.$$eval("#sel-bahasa option", (opts) => opts.map((o) => o.value));
+  console.log("Pilihan bahasa:", opsiBahasa);
+  if (!opsiBahasa.includes("ar")) throw new Error("Pilihan bahasa Arab tidak ada di dropdown");
+
+  await win.selectOption("#sel-bahasa", "ar");
+  await tunggu(400);
+
+  const opsiJenisArab = await win.$$eval("#sel-jenis option", (opts) => opts.map((o) => o.value));
+  console.log("Pilihan jenis (bahasa Arab):", opsiJenisArab);
+  if (opsiJenisArab.length !== 1 || opsiJenisArab[0] !== "skripsi") {
+    throw new Error(`Jenis utk Arab harusnya cuma ["skripsi"], dapat ${JSON.stringify(opsiJenisArab)}`);
+  }
+
+  const opsiTemplateArab = await win.$$eval("#sel-template option", (opts) => opts.map((o) => o.value));
+  console.log("Pilihan template (bahasa Arab):", opsiTemplateArab);
+  if (!opsiTemplateArab.includes("stai-ali-ar")) {
+    throw new Error(`Template Arab tidak muncul, dapat ${JSON.stringify(opsiTemplateArab)}`);
+  }
+
+  await tunggu(300);
+  const jumlahKartuArab = await win.$$eval(".kartu-bab", (els) => els.length);
+  console.log("Jumlah kartu BAB skripsi Arab:", jumlahKartuArab);
+  if (jumlahKartuArab !== 5) throw new Error(`Skripsi Arab harusnya 5 fashl, dapat ${jumlahKartuArab}`);
+
+  const dirTextareaArab = await win.$eval(".kartu-bab textarea", (el) => el.dir);
+  console.log("dir textarea saat bahasa Arab:", dirTextareaArab);
+  if (dirTextareaArab !== "rtl") throw new Error(`Textarea harusnya dir="rtl" utk Arab, dapat "${dirTextareaArab}"`);
+
+  await win.screenshot({ path: path.join(__dirname, "test-output-screenshot-3-arab.png"), fullPage: true });
+  console.log("Screenshot bahasa Arab disimpan.");
+
   await app.close();
   console.log("\n=== SEMUA UJI GUI SELESAI TANPA ERROR ===");
 }

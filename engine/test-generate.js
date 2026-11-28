@@ -6,19 +6,29 @@ const { renderDocx } = require("./src/core/docxRenderer");
 const { renderPdf } = require("./src/core/pdfRenderer");
 const { renderPptx } = require("./src/core/pptxRenderer");
 
-async function uji(templateId, jenis) {
-  console.log(`\n=== Uji: template="${templateId}" jenis="${jenis}" ===`);
+async function uji(templateId, jenis, bahasa = "id") {
+  console.log(`\n=== Uji: template="${templateId}" jenis="${jenis}" bahasa="${bahasa}" ===`);
   const template = muatTemplate(templateId);
-  const bab = buatKerangka(jenis);
+  const bab = buatKerangka(jenis, bahasa);
 
+  const contohParagraf =
+    bahasa === "ar"
+      ? [
+          "بسم الله الرحمن الرحيم، هذا نص تجريبي طويل باللغة العربية لاختبار محرك عرض PDF و Word و PowerPoint، مع أرقام مثل 123 و 456 وكلمة Tools Karya Ilmiah داخل الجملة، وذلك للتأكد من أن التفاف السطور واتجاه الكتابة من اليمين إلى اليسار يعملان بشكل صحيح دون كسر شكل الحروف المتصلة بعضها ببعض.",
+          "فقرة ثانية قصيرة للتأكد من تناسق المسافة بين الفقرات.",
+        ]
+      : [
+          "Ini adalah contoh paragraf pembuka untuk menguji apakah mesin bisa merender teks panjang dengan rata kiri-kanan (justify) tanpa error, termasuk ketika paragrafnya berisi banyak kalimat berurutan seperti ini.",
+          "Paragraf kedua untuk memastikan spasi antar paragraf konsisten.",
+        ];
   // isi contoh teks supaya tidak kosong-kosong amat
-  bab[0].paragraf = [
-    "Ini adalah contoh paragraf pembuka untuk menguji apakah mesin bisa merender teks panjang dengan rata kiri-kanan (justify) tanpa error, termasuk ketika paragrafnya berisi banyak kalimat berurutan seperti ini.",
-    "Paragraf kedua untuk memastikan spasi antar paragraf konsisten.",
-  ];
+  bab[0].paragraf = contohParagraf;
 
   const dataKarya = {
-    judul: `Contoh Judul ${jenis.toUpperCase()} - Uji Mesin Template ${templateId}`,
+    judul:
+      bahasa === "ar"
+        ? `عنوان تجريبي - اختبار محرك قالب ${templateId}`
+        : `Contoh Judul ${jenis.toUpperCase()} - Uji Mesin Template ${templateId}`,
     penulis: "Alkar",
     nim: "000000",
     institusi: "STAI Ali bin Abi Thalib Surabaya",
@@ -42,6 +52,7 @@ async function main() {
   try {
     await uji("stai-ali-id", "skripsi");
     await uji("umum-apa-id", "makalah");
+    await uji("stai-ali-ar", "skripsi", "ar");
 
     // uji sengaja salah input - harus gagal dengan pesan jelas, bukan crash aneh
     try {

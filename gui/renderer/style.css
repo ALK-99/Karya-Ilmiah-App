@@ -176,6 +176,16 @@ body {
 }
 .kartu-bab textarea:focus { outline: 2px solid var(--marun); outline-offset: 1px; }
 
+/* Mode Arab (RTL): class ini ditambahkan ke <body> lewat renderer.js saat
+   bahasa diganti ke Arab. Textarea isi BAB sudah diatur dir="rtl" langsung
+   lewat JS per elemen (karena perlu per-kartu), tapi judul kartu BAB dan
+   kolom judul karya ilmiah juga perlu rata kanan supaya enak dibaca. */
+body.mode-rtl .kartu-bab-judul,
+body.mode-rtl #inp-judul {
+  text-align: right;
+  direction: rtl;
+}
+
 .pesan-error {
   margin-top: 14px;
   background: #f6e4e1;

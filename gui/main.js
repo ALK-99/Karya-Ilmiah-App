@@ -23,10 +23,11 @@ const { renderDocx } = require(lokasiEngine("src/core/docxRenderer"));
 const { renderPdf } = require(lokasiEngine("src/core/pdfRenderer"));
 const { renderPptx } = require(lokasiEngine("src/core/pptxRenderer"));
 
-// Tahap 1 = bahasa Indonesia saja. Template Arab (stai-ali-ar) sudah ada
-// di mesin tapi sengaja DISEMBUNYIKAN dari GUI sampai Tahap 2 selesai
-// (RTL, font Arab, dsb belum diuji di lapisan tampilan).
-const TEMPLATE_AKTIF_TAHAP_INI = ["stai-ali-id", "umum-apa-id"];
+// Tahap 2: template Arab (stai-ali-ar) sudah diaktifkan - RTL, font Amiri,
+// dan urutan kata sudah diverifikasi lewat tangkapan layar nyata (docx,
+// pdf, pptx). Bahasa Inggris (Tahap 3) belum dikerjakan sama sekali.
+const TEMPLATE_AKTIF_TAHAP_INI = ["stai-ali-id", "umum-apa-id", "stai-ali-ar"];
+const BAHASA_AKTIF = ["id", "ar"]; // "en" menyusul di Tahap 3
 
 let mainWindow;
 
@@ -117,15 +118,15 @@ ipcMain.handle("app:daftar-pilihan", () => {
   const semuaTemplate = daftarTemplate().filter((id) => TEMPLATE_AKTIF_TAHAP_INI.includes(id));
   const template = semuaTemplate.map((id) => {
     const t = muatTemplate(id);
-    return { id: t.id, nama: t.nama, status: t.status, jenisDidukung: t.jenisDidukung };
+    return { id: t.id, nama: t.nama, status: t.status, jenisDidukung: t.jenisDidukung, bahasa: t.bahasa };
   });
-  return { template, jenis: JENIS_VALID };
+  return { template, jenis: JENIS_VALID, bahasa: BAHASA_AKTIF };
 });
 
-// ---------- IPC: ambil kerangka BAB kosong untuk jenis tertentu ----------
-ipcMain.handle("app:kerangka", (event, jenis) => {
+// ---------- IPC: ambil kerangka BAB kosong untuk jenis+bahasa tertentu ----------
+ipcMain.handle("app:kerangka", (event, { jenis, bahasa }) => {
   try {
-    return { ok: true, bab: buatKerangka(jenis) };
+    return { ok: true, bab: buatKerangka(jenis, bahasa || "id") };
   } catch (err) {
     return { ok: false, pesan: err.message };
   }

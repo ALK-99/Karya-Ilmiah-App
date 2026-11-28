@@ -1,5 +1,11 @@
 const fs = require("fs");
+const path = require("path");
 const PDFDocument = require("pdfkit");
+const { tulisParagrafRtl, teksSatuBarisRtl } = require("./rtlLayout");
+
+const FONT_DIR = path.join(__dirname, "..", "..", "assets", "fonts");
+const AMIRI_REGULAR = path.join(FONT_DIR, "Amiri-Regular.ttf");
+const AMIRI_BOLD = path.join(FONT_DIR, "Amiri-Bold.ttf");
 
 function cmToPt(cm) {
   return (cm / 2.54) * 72;
@@ -11,6 +17,8 @@ function cmToPt(cm) {
  */
 function renderPdf(dataKarya, template, outputPath) {
   return new Promise((resolve, reject) => {
+    const rtl = template.arahTeks === "rtl";
+
     const margin = {
       top: cmToPt(template.kertas.marginCm.atas),
       bottom: cmToPt(template.kertas.marginCm.bawah),
@@ -22,32 +30,58 @@ function renderPdf(dataKarya, template, outputPath) {
     const stream = fs.createWriteStream(outputPath);
     doc.pipe(stream);
 
-    doc.font("Times-Bold").fontSize(template.font.ukuranJudulBab);
-    doc.text(dataKarya.judul || "(Judul belum diisi)", { align: "center" });
+    // Font Arab (Amiri, open source) didaftarkan dengan nama sendiri supaya
+    // tidak bentrok dengan font bawaan pdfkit (Times-Roman dkk).
+    if (rtl) {
+      doc.registerFont("Amiri", AMIRI_REGULAR);
+      doc.registerFont("Amiri-Bold", AMIRI_BOLD);
+    }
+
+    const fontIsi = rtl ? "Amiri" : "Times-Roman";
+    const fontTebal = rtl ? "Amiri-Bold" : "Times-Bold";
+    const lebarHalaman = doc.page.width - margin.left - margin.right;
+
+    function satuBaris(teks) {
+      return rtl ? teksSatuBarisRtl(teks) : teks;
+    }
+
+    doc.font(fontTebal).fontSize(template.font.ukuranJudulBab);
+    doc.text(satuBaris(dataKarya.judul || "(Judul belum diisi)"), { align: "center" });
     doc.moveDown(0.5);
 
-    doc.font("Times-Roman").fontSize(template.font.ukuranIsi);
+    doc.font(fontIsi).fontSize(template.font.ukuranIsi);
     doc.text(
-      `${dataKarya.penulis || ""} ${dataKarya.nim ? "(" + dataKarya.nim + ")" : ""}`,
+      satuBaris(`${dataKarya.penulis || ""} ${dataKarya.nim ? "(" + dataKarya.nim + ")" : ""}`),
       { align: "center" }
     );
-    doc.text(dataKarya.institusi || "", { align: "center" });
+    doc.text(satuBaris(dataKarya.institusi || ""), { align: "center" });
     doc.moveDown(2);
 
     const lineGap = (template.spasiBaris - 1) * template.font.ukuranIsi * 0.9;
 
     for (const bab of dataKarya.bab) {
-      doc.font("Times-Bold").fontSize(template.font.ukuranJudulBab);
-      doc.text([bab.nomor, bab.judul].filter(Boolean).join("\n"), { align: "center" });
+      doc.font(fontTebal).fontSize(template.font.ukuranJudulBab);
+      doc.text(satuBaris([bab.nomor, bab.judul].filter(Boolean).join(rtl ? " - " : "\n")), {
+        align: "center",
+      });
       doc.moveDown(0.5);
 
-      doc.font("Times-Roman").fontSize(template.font.ukuranIsi);
+      doc.font(fontIsi).fontSize(template.font.ukuranIsi);
       const isiParagraf =
         bab.paragraf && bab.paragraf.length > 0 ? bab.paragraf : ["(Isi BAB ini belum ditulis.)"];
 
       for (const teks of isiParagraf) {
-        doc.text(teks, { align: "justify", lineGap });
-        doc.moveDown(0.5);
+        if (rtl) {
+          tulisParagrafRtl(doc, teks, {
+            x: margin.left,
+            width: lebarHalaman,
+            spasiBaris: template.spasiBaris,
+          });
+          doc.moveDown(0.5);
+        } else {
+          doc.text(teks, { align: "justify", lineGap });
+          doc.moveDown(0.5);
+        }
       }
       doc.moveDown(1);
     }
