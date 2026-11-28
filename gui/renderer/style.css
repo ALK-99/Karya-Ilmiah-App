@@ -223,6 +223,29 @@ body.mode-rtl #inp-judul {
   font-size: 12.5px;
 }
 
+.banner-draft {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  background: var(--krem-panel);
+  border-bottom: 2px solid var(--marun);
+  font-size: 13px;
+  color: var(--tinta);
+}
+.banner-draft-aksi { display: flex; gap: 8px; flex-shrink: 0; }
+.banner-draft-aksi .btn { padding: 5px 12px; font-size: 12.5px; }
+/* .btn-ghost aslinya didesain buat latar GELAP (topbar) - teksnya krem.
+   Di sini latarnya terang (krem-panel), jadi warnanya perlu ditimpa
+   supaya tidak jadi teks krem di atas latar krem (nyaris tak kebaca). */
+.banner-draft-aksi .btn-ghost {
+  border-color: var(--garis);
+  color: var(--tinta);
+}
+.banner-draft-aksi .btn-ghost:not(:disabled):hover { background: var(--garis); }
+
 .statusbar {
   flex-shrink: 0;
   padding: 6px 18px;
@@ -230,4 +253,8 @@ body.mode-rtl #inp-judul {
   border-top: 1px solid var(--garis);
   font-size: 12px;
   color: var(--tinta-muda);
+  display: flex;
+  justify-content: space-between;
 }
+
+.autosave-text { font-style: italic; }

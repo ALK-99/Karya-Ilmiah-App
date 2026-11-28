@@ -8,4 +8,7 @@ contextBridge.exposeInMainWorld("api", {
   ekspor: (payload) => ipcRenderer.invoke("app:ekspor", payload),
   eksporUji: (payload) => ipcRenderer.invoke("app:ekspor-uji", payload),
   onStatusUpdate: (callback) => ipcRenderer.on("app:status-update", (event, pesan) => callback(pesan)),
+  draftSimpan: (data) => ipcRenderer.invoke("app:draft-simpan", data),
+  draftAmbil: () => ipcRenderer.invoke("app:draft-ambil"),
+  draftHapus: () => ipcRenderer.invoke("app:draft-hapus"),
 });

@@ -13,6 +13,11 @@ const statusText = document.getElementById("status-text");
 const btnWord = document.getElementById("btn-word");
 const btnPdf = document.getElementById("btn-pdf");
 const btnPpt = document.getElementById("btn-ppt");
+const autosaveText = document.getElementById("autosave-text");
+const bannerDraft = document.getElementById("banner-draft");
+const bannerDraftTeks = document.getElementById("banner-draft-teks");
+const btnDraftLanjut = document.getElementById("btn-draft-lanjut");
+const btnDraftBaru = document.getElementById("btn-draft-baru");
 
 let daftarTemplateInfo = [];
 let kerangkaSekarang = []; // array {nomor, judul, paragraf}
@@ -118,12 +123,14 @@ function renderKartuBab() {
       textarea.style.textAlign = "";
       textarea.style.fontFamily = "";
     }
+    textarea.value = (bab.paragraf || []).join("\n\n");
     textarea.addEventListener("input", () => {
       // pisahkan paragraf berdasarkan baris kosong
       kerangkaSekarang[idx].paragraf = textarea.value
         .split(/\n\s*\n/)
         .map((p) => p.trim())
         .filter((p) => p.length > 0);
+      jadwalkanAutosave();
     });
     kartu.appendChild(textarea);
 
@@ -181,6 +188,104 @@ function kumpulkanDataKarya() {
   };
 }
 
+// ---------- Autosave draft ----------
+// Supaya tulisan tidak hilang kalau aplikasi ditutup paksa/crash/mati
+// listrik di tengah proses. Di-debounce (tunggu jeda ketikan) supaya
+// tidak menulis ke disk di setiap ketukan tombol.
+let timerAutosave = null;
+function jadwalkanAutosave() {
+  clearTimeout(timerAutosave);
+  timerAutosave = setTimeout(simpanDraftSekarang, 1200);
+}
+
+async function simpanDraftSekarang() {
+  const draft = {
+    bahasa: bahasaSekarang,
+    jenis: selJenis.value,
+    templateId: selTemplate.value,
+    ...kumpulkanDataKarya(),
+  };
+  const hasil = await window.api.draftSimpan(draft);
+  if (hasil && hasil.ok) {
+    const jam = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    autosaveText.textContent = `Draft tersimpan otomatis ${jam}`;
+  }
+}
+
+function formatWaktuDraft(iso) {
+  try {
+    return new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+  } catch {
+    return iso || "";
+  }
+}
+
+/** Terapkan draft yang dipulihkan ke seluruh form (dipanggil saat klik "Lanjutkan Draft"). */
+async function terapkanDraft(data) {
+  bahasaSekarang = data.bahasa || "id";
+  selBahasa.value = bahasaSekarang;
+  const rtl = bahasaSekarang === "ar";
+  document.body.classList.toggle("mode-rtl", rtl);
+  inpJudul.dir = rtl ? "rtl" : "ltr";
+  inpJudul.style.textAlign = rtl ? "right" : "";
+
+  renderPilihanJenis();
+  if (data.jenis && [...selJenis.options].some((o) => o.value === data.jenis)) {
+    selJenis.value = data.jenis;
+  }
+  renderPilihanTemplate(selJenis.value);
+  if (data.templateId && [...selTemplate.options].some((o) => o.value === data.templateId)) {
+    selTemplate.value = data.templateId;
+  }
+
+  inpJudul.value = data.judul || "";
+  inpPenulis.value = data.penulis || "";
+  inpNim.value = data.nim || "";
+  inpInstitusi.value = data.institusi || "";
+
+  if (Array.isArray(data.bab) && data.bab.length > 0) {
+    kerangkaSekarang = data.bab;
+  } else {
+    // Draft tidak punya isi BAB (aneh, tapi jangan sampai bikin kosong
+    // total) - muat kerangka kosong normal sesuai jenis yang dipulihkan.
+    await muatKerangkaUntukJenis(selJenis.value);
+    return;
+  }
+  renderKartuBab();
+  renderTemplateStatus();
+  perbaruiStatusTombolEkspor();
+  setStatus(`Draft "${data.judul || "(tanpa judul)"}" berhasil dipulihkan.`);
+}
+
+async function cekDraftTersimpan() {
+  const hasil = await window.api.draftAmbil();
+  if (!hasil || !hasil.ada) return;
+  const data = hasil.data || {};
+
+  bannerDraftTeks.textContent =
+    `Ditemukan draft tersimpan: "${data.judul || "(tanpa judul)"}" ` +
+    `- terakhir diubah ${formatWaktuDraft(data.disimpanPada)}.`;
+  bannerDraft.hidden = false;
+
+  btnDraftLanjut.addEventListener(
+    "click",
+    async () => {
+      bannerDraft.hidden = true;
+      await terapkanDraft(data);
+    },
+    { once: true }
+  );
+  btnDraftBaru.addEventListener(
+    "click",
+    async () => {
+      bannerDraft.hidden = true;
+      await window.api.draftHapus();
+      setStatus("Draft lama dihapus. Mulai dokumen baru.");
+    },
+    { once: true }
+  );
+}
+
 async function eksporSebagai(format) {
   tampilkanError(null);
   const dataKarya = kumpulkanDataKarya();
@@ -234,17 +339,26 @@ async function mulai() {
 
   selBahasa.addEventListener("change", async () => {
     await gantiBahasa(selBahasa.value);
+    jadwalkanAutosave();
   });
 
   selJenis.addEventListener("change", async () => {
     renderPilihanTemplate(selJenis.value);
     await muatKerangkaUntukJenis(selJenis.value);
+    jadwalkanAutosave();
   });
 
   selTemplate.addEventListener("change", () => {
     renderTemplateStatus();
     perbaruiStatusTombolEkspor();
+    jadwalkanAutosave();
   });
+
+  // Field judul/penulis/NIM/institusi juga ikut di-autosave setiap diketik,
+  // sama seperti isi BAB.
+  for (const el of [inpJudul, inpPenulis, inpNim, inpInstitusi]) {
+    el.addEventListener("input", () => jadwalkanAutosave());
+  }
 
   btnWord.addEventListener("click", () => eksporSebagai("word"));
   btnPdf.addEventListener("click", () => eksporSebagai("pdf"));
@@ -253,6 +367,11 @@ async function mulai() {
   // inisialisasi tampilan pertama
   renderPilihanTemplate(selJenis.value);
   await muatKerangkaUntukJenis(selJenis.value);
+
+  // Baru setelah tampilan awal (baseline aman) siap, cek apakah ada draft
+  // tersimpan dari sesi sebelumnya - tawarkan lewat banner, jangan
+  // ditimpa otomatis diam-diam.
+  await cekDraftTersimpan();
 }
 
 mulai();

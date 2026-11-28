@@ -167,6 +167,50 @@ ipcMain.handle("app:ekspor", async (event, payload) => {
   }
 });
 
+// ---------- Autosave draft ----------
+// Supaya tulisan tidak hilang kalau aplikasi ditutup paksa / crash / mati
+// listrik di tengah proses (salah satu syarat kualitas wajib proyek ini).
+// Disimpan di folder data aplikasi (bukan di folder install, yang bisa
+// read-only dan beda tiap re-install), satu file per pengguna komputer.
+function lokasiDraft() {
+  return path.join(app.getPath("userData"), "draft-terakhir.json");
+}
+
+ipcMain.handle("app:draft-simpan", (event, dataDraft) => {
+  try {
+    const isi = { ...dataDraft, disimpanPada: new Date().toISOString() };
+    fs.writeFileSync(lokasiDraft(), JSON.stringify(isi, null, 2), "utf-8");
+    return { ok: true };
+  } catch (err) {
+    // Gagal autosave TIDAK BOLEH mengganggu pemakaian aplikasi - cukup
+    // dicatat di console, jangan sampai bikin aplikasi error ke user.
+    console.error("Gagal autosave draft:", err.message);
+    return { ok: false, pesan: err.message };
+  }
+});
+
+ipcMain.handle("app:draft-ambil", () => {
+  try {
+    const p = lokasiDraft();
+    if (!fs.existsSync(p)) return { ada: false };
+    const data = JSON.parse(fs.readFileSync(p, "utf-8"));
+    return { ada: true, data };
+  } catch (err) {
+    console.error("Gagal membaca draft tersimpan:", err.message);
+    return { ada: false };
+  }
+});
+
+ipcMain.handle("app:draft-hapus", () => {
+  try {
+    const p = lokasiDraft();
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, pesan: err.message };
+  }
+});
+
 // ---------- IPC khusus UJI OTOMATIS (dipakai test-gui.js, bukan oleh user) ----------
 // Menulis file langsung ke path tetap tanpa dialog, supaya bisa diuji tanpa klik manual.
 ipcMain.handle("app:ekspor-uji", async (event, payload) => {

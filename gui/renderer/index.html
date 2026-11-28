@@ -18,6 +18,14 @@
     </div>
   </header>
 
+  <div id="banner-draft" class="banner-draft" hidden>
+    <span id="banner-draft-teks"></span>
+    <span class="banner-draft-aksi">
+      <button id="btn-draft-lanjut" class="btn btn-primary">Lanjutkan Draft</button>
+      <button id="btn-draft-baru" class="btn btn-ghost">Mulai Baru</button>
+    </span>
+  </div>
+
   <main class="layout">
     <aside class="panel-pengaturan">
       <h2 class="panel-title">Pengaturan Awal</h2>
@@ -58,6 +66,7 @@
 
   <footer class="statusbar">
     <span id="status-text">Siap.</span>
+    <span id="autosave-text" class="autosave-text"></span>
   </footer>
 
   <script src="renderer.js"></script>

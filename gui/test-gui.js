@@ -2,14 +2,20 @@
 // Dijalankan di layar virtual (xvfb) karena lingkungan server tidak punya monitor.
 const { _electron: electron } = require("playwright");
 const path = require("path");
+const os = require("os");
+const fs = require("fs");
 
 async function tunggu(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
 async function main() {
+  // --user-data-dir terpisah & kosong per run: supaya draft autosave dari
+  // satu uji tidak nyangkut ke uji berikutnya, dan tidak numpuk di profil
+  // Electron sungguhan punya developer.
+  const userDataSementara = fs.mkdtempSync(path.join(os.tmpdir(), "ki-test-userdata-"));
   const app = await electron.launch({
-    args: ["--no-sandbox", "--disable-gpu", path.join(__dirname, "main.js")],
+    args: ["--no-sandbox", "--disable-gpu", `--user-data-dir=${userDataSementara}`, path.join(__dirname, "main.js")],
     timeout: 30000,
   });
   app.on("console", (msg) => console.log("[main-process]", msg.text()));
@@ -161,6 +167,112 @@ async function main() {
   }
 
   await app.close();
+
+  console.log("\n=== Uji 10: Autosave draft - tersimpan & dipulihkan setelah 'crash' ===");
+  // Pakai --user-data-dir YANG SAMA supaya draft dari sesi pertama kebaca
+  // di sesi kedua (mensimulasikan: isi form -> aplikasi ditutup paksa ->
+  // dibuka lagi -> banner "Lanjutkan Draft" muncul -> isi balik ke form).
+  const app2 = await electron.launch({
+    args: ["--no-sandbox", "--disable-gpu", `--user-data-dir=${userDataSementara}`, path.join(__dirname, "main.js")],
+    timeout: 30000,
+  });
+  const win2 = await app2.firstWindow({ timeout: 20000 });
+  await win2.waitForLoadState("domcontentloaded");
+  await tunggu(800);
+
+  await win2.fill("#inp-judul", "Draft Uji Autosave - Pengaruh Media Terhadap Minat Baca");
+  await win2.fill("#inp-nim", "2023445566");
+  const textareaDraft = await win2.$(".kartu-bab textarea");
+  await textareaDraft.fill("Paragraf isi BAB yang harus selamat lewat autosave.");
+  // Autosave di-debounce 1200ms - tunggu sampai lewat, lalu cek teks status autosave muncul.
+  await tunggu(1800);
+  const teksAutosave = await win2.$eval("#autosave-text", (el) => el.textContent);
+  console.log("Status autosave setelah mengetik:", teksAutosave);
+  if (!teksAutosave || !teksAutosave.includes("tersimpan")) {
+    throw new Error(`Autosave belum menyimpan - teks status: "${teksAutosave}"`);
+  }
+
+  // Simulasikan "crash": tutup paksa tanpa alur penyimpanan manual apa pun.
+  await app2.close();
+
+  const app3 = await electron.launch({
+    args: ["--no-sandbox", "--disable-gpu", `--user-data-dir=${userDataSementara}`, path.join(__dirname, "main.js")],
+    timeout: 30000,
+  });
+  const win3 = await app3.firstWindow({ timeout: 20000 });
+  await win3.waitForLoadState("domcontentloaded");
+  await tunggu(800);
+
+  const bannerTampil = await win3.$eval("#banner-draft", (el) => !el.hidden);
+  console.log("Banner draft muncul setelah restart:", bannerTampil);
+  if (!bannerTampil) throw new Error("Banner draft tidak muncul setelah 'restart' aplikasi - autosave gagal dipulihkan");
+
+  const isiBanner = await win3.$eval("#banner-draft-teks", (el) => el.textContent);
+  console.log("Isi teks banner:", isiBanner);
+  if (!isiBanner.includes("Draft Uji Autosave")) {
+    throw new Error(`Banner tidak menyebut judul draft yang benar: "${isiBanner}"`);
+  }
+
+  await win3.click("#btn-draft-lanjut");
+  await tunggu(400);
+
+  const judulPulih = await win3.$eval("#inp-judul", (el) => el.value);
+  const nimPulih = await win3.$eval("#inp-nim", (el) => el.value);
+  const isiBabPulih = await win3.$eval(".kartu-bab textarea", (el) => el.value);
+  console.log("Judul dipulihkan:", judulPulih);
+  console.log("NIM dipulihkan:", nimPulih);
+  console.log("Isi BAB dipulihkan:", isiBabPulih);
+
+  if (judulPulih !== "Draft Uji Autosave - Pengaruh Media Terhadap Minat Baca") {
+    throw new Error(`Judul tidak dipulihkan dengan benar: "${judulPulih}"`);
+  }
+  if (nimPulih !== "2023445566") throw new Error(`NIM tidak dipulihkan dengan benar: "${nimPulih}"`);
+  if (!isiBabPulih.includes("Paragraf isi BAB yang harus selamat lewat autosave.")) {
+    throw new Error(`Isi BAB tidak dipulihkan dengan benar: "${isiBabPulih}"`);
+  }
+
+  const bannerTersembunyiSetelahKlik = await win3.$eval("#banner-draft", (el) => el.hidden);
+  if (!bannerTersembunyiSetelahKlik) throw new Error("Banner draft harusnya hilang setelah klik 'Lanjutkan Draft'");
+
+  await win3.screenshot({ path: path.join(__dirname, "test-output-screenshot-5-draft-pulih.png"), fullPage: true });
+  console.log("Screenshot draft dipulihkan disimpan.");
+
+  console.log("\n=== Uji 11: Tombol 'Mulai Baru' menghapus draft tersimpan ===");
+  // Simpan draft baru lagi dulu di sesi yang sama (sudah ada isi dari restore di atas).
+  await tunggu(1800); // biar autosave jalan lagi dgn isi yg sama
+  await app3.close();
+
+  const app4 = await electron.launch({
+    args: ["--no-sandbox", "--disable-gpu", `--user-data-dir=${userDataSementara}`, path.join(__dirname, "main.js")],
+    timeout: 30000,
+  });
+  const win4 = await app4.firstWindow({ timeout: 20000 });
+  await win4.waitForLoadState("domcontentloaded");
+  await tunggu(800);
+
+  const bannerMasihAda = await win4.$eval("#banner-draft", (el) => !el.hidden);
+  if (!bannerMasihAda) throw new Error("Banner draft harusnya masih muncul sebelum 'Mulai Baru' diklik");
+
+  await win4.click("#btn-draft-baru");
+  await tunggu(400);
+  const bannerHilang = await win4.$eval("#banner-draft", (el) => el.hidden);
+  if (!bannerHilang) throw new Error("Banner draft harusnya hilang setelah klik 'Mulai Baru'");
+
+  await app4.close();
+
+  const app5 = await electron.launch({
+    args: ["--no-sandbox", "--disable-gpu", `--user-data-dir=${userDataSementara}`, path.join(__dirname, "main.js")],
+    timeout: 30000,
+  });
+  const win5 = await app5.firstWindow({ timeout: 20000 });
+  await win5.waitForLoadState("domcontentloaded");
+  await tunggu(800);
+  const bannerTidakMunculLagi = await win5.$eval("#banner-draft", (el) => el.hidden);
+  if (!bannerTidakMunculLagi) throw new Error("Draft seharusnya sudah terhapus permanen setelah 'Mulai Baru', tapi banner muncul lagi");
+  console.log("Draft berhasil dihapus permanen - banner tidak muncul lagi di sesi berikutnya.");
+
+  await app5.close();
+
   console.log("\n=== SEMUA UJI GUI SELESAI TANPA ERROR ===");
 }
 
