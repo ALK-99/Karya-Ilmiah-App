@@ -21,6 +21,7 @@ async function main() {
   app.on("console", (msg) => console.log("[main-process]", msg.text()));
   console.log("Menunggu window pertama...");
   const win = await app.firstWindow({ timeout: 20000 });
+  win.on("console", (msg) => console.log("[renderer]", msg.text()));
   console.log("Window pertama didapat.");
   await win.waitForLoadState("domcontentloaded");
   await tunggu(800); // kasih waktu IPC pertama (daftarPilihan) selesai
@@ -47,6 +48,14 @@ async function main() {
   console.log("\n=== Uji 4: Validasi - tombol ekspor nonaktif sebelum template dipilih valid ===");
   const disabledSebelum = await win.$eval("#btn-word", (el) => el.disabled);
   console.log("btn-word disabled saat ini:", disabledSebelum);
+
+  console.log("\n=== Uji 4b: Tahun otomatis terisi tahun berjalan ===");
+  const tahunDefault = await win.$eval("#inp-tahun", (el) => el.value);
+  const tahunSekarang = String(new Date().getFullYear());
+  console.log("Nilai default #inp-tahun:", tahunDefault);
+  if (tahunDefault !== tahunSekarang) {
+    throw new Error(`Tahun default harusnya "${tahunSekarang}", dapat "${tahunDefault}"`);
+  }
 
   console.log("\n=== Uji 5: Isi form & screenshot tampilan ===");
   await win.fill("#inp-judul", "Efektivitas Metode Pembelajaran Bahasa Arab di Pesantren");

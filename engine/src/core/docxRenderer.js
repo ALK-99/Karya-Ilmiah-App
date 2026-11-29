@@ -6,8 +6,22 @@ const {
   TextRun,
   AlignmentType,
   LineRuleType,
+  HeadingLevel,
+  TableOfContents,
+  LeaderType,
+  Footer,
+  PageNumber,
   convertMillimetersToTwip,
 } = require("docx");
+const { estimatePageNumbers, estimatePageNumbersWith } = require("docx/layout");
+
+const LABEL_JENIS = {
+  skripsi: "SKRIPSI",
+  tesis: "TESIS",
+  disertasi: "DISERTASI",
+  jurnal: "ARTIKEL JURNAL",
+  makalah: "MAKALAH",
+};
 
 function cmToTwip(cm) {
   return convertMillimetersToTwip(cm * 10);
@@ -41,28 +55,49 @@ async function renderDocx(dataKarya, template, outputPath) {
   const fontCsNama = template.font.fontGantiOpenSource || template.font.nama;
 
   function propsFont(ukuran) {
+    // color: "000000" WAJIB ditulis eksplisit - tanpa ini, paragraf yang
+    // dikasih style "Heading1" (dipakai di judul BAB supaya Daftar Isi bisa
+    // membacanya) ikut warna biru bawaan gaya Heading1 Word, bukan hitam
+    // seperti teks akademik formal lainnya. Ketahuan lewat tangkapan layar
+    // LibreOffice, bukan dugaan dari baca kode saja.
     if (rtl) {
       return {
         size: ukuran,
         sizeComplexScript: ukuran,
         rightToLeft: true,
+        color: "000000",
         font: { cs: fontCsNama, hint: "cs" },
       };
     }
-    return { size: ukuran, font: fontAsciiNama };
+    return { size: ukuran, font: fontAsciiNama, color: "000000" };
   }
 
   function paragrafRtlAware(opsi) {
     return new Paragraph({ ...opsi, bidirectional: rtl || undefined });
   }
 
+  const tahun = dataKarya.tahun || String(new Date().getFullYear());
+  const labelJenis = LABEL_JENIS[dataKarya.jenis] || "";
+
   const children = [];
 
-  // Halaman judul sederhana
+  // ---------- Halaman sampul ----------
+  // Urutan baku karya ilmiah Indonesia: label jenis, judul, "Disusun oleh",
+  // nama + NIM, institusi, tahun. Tiap bagian paragraf terpisah supaya rapi
+  // kalau judul panjang dan harus turun baris sendiri.
+  if (labelJenis) {
+    children.push(
+      paragrafRtlAware({
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 600 },
+        children: [new TextRun({ text: labelJenis, bold: true, ...propsFont(fontIsi) })],
+      })
+    );
+  }
   children.push(
     paragrafRtlAware({
-      alignment: rtl ? AlignmentType.CENTER : AlignmentType.CENTER,
-      spacing: { after: 400 },
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 800 },
       children: [
         new TextRun({
           text: dataKarya.judul || "(Judul belum diisi)",
@@ -73,28 +108,56 @@ async function renderDocx(dataKarya, template, outputPath) {
     }),
     paragrafRtlAware({
       alignment: AlignmentType.CENTER,
+      spacing: { before: 800 },
+      children: [new TextRun({ text: rtl ? "إعداد:" : "Disusun oleh:", ...propsFont(fontIsi) })],
+    }),
+    paragrafRtlAware({
+      alignment: AlignmentType.CENTER,
       children: [
         new TextRun({
-          text: `${dataKarya.penulis || ""} ${dataKarya.nim ? "(" + dataKarya.nim + ")" : ""}`,
+          text: `${dataKarya.penulis || ""}${dataKarya.nim ? " (" + dataKarya.nim + ")" : ""}`,
+          bold: true,
           ...propsFont(fontIsi),
         }),
       ],
     }),
     paragrafRtlAware({
       alignment: AlignmentType.CENTER,
-      spacing: { after: 800 },
-      children: [
-        new TextRun({
-          text: dataKarya.institusi || "",
-          ...propsFont(fontIsi),
-        }),
-      ],
+      spacing: { before: 600 },
+      children: [new TextRun({ text: dataKarya.institusi || "", ...propsFont(fontIsi) })],
+    }),
+    paragrafRtlAware({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 300 },
+      children: [new TextRun({ text: tahun, ...propsFont(fontIsi) })],
+    })
+  );
+
+  // ---------- Daftar isi ----------
+  // Dibangun dari paragraf BAB yang diberi gaya "Heading1" di bawah (lihat
+  // loop BAB) - bukan ditulis manual, supaya nomor halamannya ikut dihitung
+  // otomatis lewat estimator docx/layout (lihat opsi `pageNumbers` di bagian
+  // Document paling bawah file ini), bukan placeholder kosong yang baru
+  // terisi kalau dibuka di Word.
+  children.push(
+    paragrafRtlAware({
+      alignment: AlignmentType.CENTER,
+      pageBreakBefore: true, // halaman daftar isi dimulai di halaman baru, bukan tahun di sampul
+      spacing: { after: 400 },
+      children: [new TextRun({ text: rtl ? "الفهرس" : "DAFTAR ISI", bold: true, ...propsFont(fontJudulBab) })],
+    }),
+    new TableOfContents(rtl ? "الفهرس" : "Daftar Isi", {
+      hyperlink: true,
+      headingStyleRange: "1-1",
+      tabLeader: LeaderType.DOT,
     })
   );
 
   for (const bab of dataKarya.bab) {
     children.push(
       paragrafRtlAware({
+        heading: HeadingLevel.HEADING_1,
+        pageBreakBefore: true,
         alignment: AlignmentType.CENTER,
         spacing: { before: 400, after: 200 },
         children: [
@@ -127,7 +190,22 @@ async function renderDocx(dataKarya, template, outputPath) {
     }
   }
 
+  // Nomor halaman di daftar isi dihitung sendiri oleh docx/layout, meniru
+  // cara Word menyusun halaman (lebar huruf, margin, spasi baris, dst) -
+  // jadi SUDAH TERISI ANGKA ASLI begitu file dibuka, tidak perlu user
+  // menekan F9 dulu. Untuk Times New Roman (template Indonesia) lebar
+  // hurufnya ada di tabel bawaan docx -> estimasi presisi. Untuk Amiri
+  // (template Arab, font custom yang tidak di-embed ke file) lebar
+  // hurufnya TIDAK ada di tabel bawaan -> dipakai mode `guess: true`
+  // supaya tetap mengisi angka (dengan sedikit dugaan) daripada berhenti
+  // kosong. Ini keterbatasan jujur yang perlu diketahui: nomor halaman di
+  // dokumen Arab bisa meleset 1-2 halaman dari tampilan asli di Word;
+  // untuk dokumen Indonesia (font standar) semestinya pas persis.
+  const estimatorHalaman = rtl ? estimatePageNumbersWith({ guess: true }) : estimatePageNumbers;
+
   const doc = new Document({
+    features: { updateFields: true },
+    pageNumbers: estimatorHalaman,
     sections: [
       {
         properties: {
@@ -139,6 +217,16 @@ async function renderDocx(dataKarya, template, outputPath) {
               right: cmToTwip(template.kertas.marginCm.kanan),
             },
           },
+        },
+        footers: {
+          default: new Footer({
+            children: [
+              paragrafRtlAware({
+                alignment: AlignmentType.CENTER,
+                children: [new TextRun({ children: [PageNumber.CURRENT], ...propsFont(fontIsi - 4) })],
+              }),
+            ],
+          }),
         },
         children,
       },

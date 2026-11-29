@@ -7,6 +7,7 @@ const inpJudul = document.getElementById("inp-judul");
 const inpPenulis = document.getElementById("inp-penulis");
 const inpNim = document.getElementById("inp-nim");
 const inpInstitusi = document.getElementById("inp-institusi");
+const inpTahun = document.getElementById("inp-tahun");
 const daftarBab = document.getElementById("daftar-bab");
 const pesanError = document.getElementById("pesan-error");
 const statusText = document.getElementById("status-text");
@@ -184,6 +185,8 @@ function kumpulkanDataKarya() {
     penulis: inpPenulis.value.trim(),
     nim: inpNim.value.trim(),
     institusi: inpInstitusi.value.trim(),
+    tahun: inpTahun.value.trim(),
+    jenis: selJenis.value,
     bab: kerangkaSekarang,
   };
 }
@@ -201,7 +204,6 @@ function jadwalkanAutosave() {
 async function simpanDraftSekarang() {
   const draft = {
     bahasa: bahasaSekarang,
-    jenis: selJenis.value,
     templateId: selTemplate.value,
     ...kumpulkanDataKarya(),
   };
@@ -242,6 +244,7 @@ async function terapkanDraft(data) {
   inpPenulis.value = data.penulis || "";
   inpNim.value = data.nim || "";
   inpInstitusi.value = data.institusi || "";
+  inpTahun.value = data.tahun || String(new Date().getFullYear());
 
   if (Array.isArray(data.bab) && data.bab.length > 0) {
     kerangkaSekarang = data.bab;
@@ -354,15 +357,19 @@ async function mulai() {
     jadwalkanAutosave();
   });
 
-  // Field judul/penulis/NIM/institusi juga ikut di-autosave setiap diketik,
-  // sama seperti isi BAB.
-  for (const el of [inpJudul, inpPenulis, inpNim, inpInstitusi]) {
+  // Field judul/penulis/NIM/institusi/tahun juga ikut di-autosave setiap
+  // diketik, sama seperti isi BAB.
+  for (const el of [inpJudul, inpPenulis, inpNim, inpInstitusi, inpTahun]) {
     el.addEventListener("input", () => jadwalkanAutosave());
   }
 
   btnWord.addEventListener("click", () => eksporSebagai("word"));
   btnPdf.addEventListener("click", () => eksporSebagai("pdf"));
   btnPpt.addEventListener("click", () => eksporSebagai("powerpoint"));
+
+  // isi tahun otomatis dgn tahun berjalan kalau belum diisi (cek draft di
+  // bawah bisa menimpanya lagi kalau ada draft tersimpan dgn tahun lain)
+  if (!inpTahun.value) inpTahun.value = String(new Date().getFullYear());
 
   // inisialisasi tampilan pertama
   renderPilihanTemplate(selJenis.value);

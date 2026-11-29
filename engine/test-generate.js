@@ -21,14 +21,19 @@ async function uji(templateId, jenis, bahasa = "id") {
           "Ini adalah contoh paragraf pembuka untuk menguji apakah mesin bisa merender teks panjang dengan rata kiri-kanan (justify) tanpa error, termasuk ketika paragrafnya berisi banyak kalimat berurutan seperti ini.",
           "Paragraf kedua untuk memastikan spasi antar paragraf konsisten.",
         ];
-  // isi contoh teks supaya tidak kosong-kosong amat
-  bab[0].paragraf = contohParagraf;
+  // isi contoh teks supaya tidak kosong-kosong amat - BAB pertama dan kedua
+  // diberi paragraf berulang supaya dokumen jadi beberapa halaman (buat
+  // menguji nomor halaman daftar isi beneran berubah, bukan cuma "1" semua).
+  bab[0].paragraf = [...contohParagraf, ...contohParagraf, ...contohParagraf];
+  if (bab[1]) bab[1].paragraf = [...contohParagraf, ...contohParagraf];
 
   const dataKarya = {
     judul:
       bahasa === "ar"
         ? `عنوان تجريبي - اختبار محرك قالب ${templateId}`
         : `Contoh Judul ${jenis.toUpperCase()} - Uji Mesin Template ${templateId}`,
+    jenis,
+    tahun: "2026",
     penulis: "Alkar",
     nim: "000000",
     institusi: "STAI Ali bin Abi Thalib Surabaya",
