@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
 const { tulisParagrafRtl, teksSatuBarisRtl } = require("./rtlLayout");
+const { buatPencatatKutipan, prosesTeksKutipan } = require("./kutipanHelper");
 
 const FONT_DIR = path.join(__dirname, "..", "..", "assets", "fonts");
 const AMIRI_REGULAR = path.join(FONT_DIR, "Amiri-Regular.ttf");
@@ -123,6 +124,14 @@ function renderPdf(dataKarya, template, outputPath) {
 
     const lineGap = (template.spasiBaris - 1) * ukuranIsi * 0.9;
 
+    // Satu pencatat kutipan utk SELURUH dokumen (bukan per-BAB) - supaya
+    // nomor catatan kaki terus berurut dari BAB I sampai BAB terakhir, dan
+    // supaya Ibid./Op.Cit. bisa mendeteksi rujukan yang sama walau beda BAB,
+    // persis cara kerja catatan kaki akademik asli. Lihat kutipanHelper.js
+    // utk sintaks penanda [[kutip:...]] yang diketik user di kotak isi BAB.
+    const pencatatKutipan = buatPencatatKutipan(template.sistemKutipan);
+    const modeCatatanKaki = template.sistemKutipan !== "bodynote-apa";
+
     for (const bab of dataKarya.bab) {
       // BAB baru = halaman baru (rapi, dan supaya nomor halaman daftar isi
       // menunjuk ke halaman TEPAT tempat judul BAB itu dimulai).
@@ -143,7 +152,18 @@ function renderPdf(dataKarya, template, outputPath) {
       const isiParagraf =
         bab.paragraf && bab.paragraf.length > 0 ? bab.paragraf : ["(Isi BAB ini belum ditulis.)"];
 
-      for (const teks of isiParagraf) {
+      // Catatan kaki BAB ini dikumpulkan dulu, baru ditulis di AKHIR BAB
+      // (gaya "catatan akhir bab", bukan persis dasar tiap halaman Word -
+      // keterbatasan yang disadari & dicatat jujur di kutipanHelper.js).
+      const catatanBabIni = [];
+
+      for (const teksAsli of isiParagraf) {
+        const teks = modeCatatanKaki
+          ? prosesTeksKutipan(teksAsli, pencatatKutipan, template.sistemKutipan, (nomor, teksCatatan) =>
+              catatanBabIni.push({ nomor, teksCatatan })
+            )
+          : prosesTeksKutipan(teksAsli, pencatatKutipan, template.sistemKutipan);
+
         if (rtl) {
           tulisParagrafRtl(doc, teks, {
             x: margin.left,
@@ -157,6 +177,80 @@ function renderPdf(dataKarya, template, outputPath) {
         }
       }
       doc.moveDown(1);
+
+      if (catatanBabIni.length > 0) {
+        const lebarGaris = lebarHalaman * 0.3;
+        doc
+          .moveTo(rtl ? margin.left + lebarHalaman - lebarGaris : margin.left, doc.y)
+          .lineTo(rtl ? margin.left + lebarHalaman : margin.left + lebarGaris, doc.y)
+          .lineWidth(0.5)
+          .stroke();
+        doc.moveDown(0.4);
+        doc.font(fontIsi).fontSize(ukuranIsi - 3);
+        for (const c of catatanBabIni) {
+          if (rtl) {
+            // Nomor catatan TIDAK digabung jadi satu string dengan teks
+            // sitasi sebelum dilempar ke tulisParagrafRtl: fungsi itu
+            // dibangun & dibuktikan benar utk PROSA (mayoritas huruf Arab
+            // dengan sisipan Latin pendek), bukan utk baris "daftar
+            // bernomor" (angka penomoran Latin menempel di pinggir teks
+            // mayoritas-Latin seperti nama penulis). Dicoba digabung dulu -
+            // hasil screenshot urutannya kacau. Jadi nomor digambar
+            // terpisah di kolom tetap sebelah kanan, teks sitasi di
+            // sisanya - aman utk kombinasi bahasa apa pun.
+            const lebarKolomNomor = 22;
+            // Cadangkan dulu ruang minimal (2 baris) SEBELUM menggambar apa
+            // pun. Kalau tidak dicek di sini, doc.text() nomor di bawah bisa
+            // diam-diam memicu pindah halaman sendiri (karena posisinya pas
+            // mepet margin bawah) - lalu baris berikutnya yang memaksa
+            // doc.y balik ke nilai LAMA jadi salah halaman, dan badan teks
+            // sitasi hilang karena tertulis mepet dasar halaman baru.
+            // Terbukti lewat tangkapan layar nyata (pdf-ar-05.jpg) sebelum
+            // perbaikan ini.
+            const tinggiMinimal = doc.currentLineHeight(true) * 2;
+            if (doc.y + tinggiMinimal > doc.page.height - doc.page.margins.bottom) {
+              doc.addPage();
+            }
+            const yBarisIni = doc.y;
+            doc.text(`${c.nomor}.`, margin.left + lebarHalaman - lebarKolomNomor, yBarisIni, {
+              width: lebarKolomNomor,
+              align: "left",
+              lineBreak: false,
+            });
+            doc.y = yBarisIni;
+            tulisParagrafRtl(doc, c.teksCatatan, {
+              x: margin.left,
+              width: lebarHalaman - lebarKolomNomor - 4,
+              spasiBaris: 1,
+            });
+          } else {
+            doc.text(`${c.nomor}. ${c.teksCatatan}`, { align: "left" });
+          }
+          doc.moveDown(0.2);
+        }
+      }
+    }
+
+    // ---------- Daftar Pustaka (khusus mode bodynote-apa) ----------
+    if (!modeCatatanKaki) {
+      const pustaka = pencatatKutipan.daftarPustaka();
+      doc.addPage();
+      const indeksHalamanPustaka = doc.bufferedPageRange().count - 1;
+      entriDaftarIsi.push({ judul: rtl ? "المراجع" : "DAFTAR PUSTAKA", indeksHalaman: indeksHalamanPustaka });
+      doc.font(fontTebal).fontSize(template.font.ukuranJudulBab);
+      doc.text(satuBaris(rtl ? "المراجع" : "DAFTAR PUSTAKA"), { align: "center" });
+      doc.moveDown(1.5);
+      doc.font(fontIsi).fontSize(ukuranIsi);
+      if (pustaka.length === 0) {
+        doc.text(satuBaris(rtl ? "(لا توجد مراجع بعد)" : "(Belum ada rujukan yang ditandai di naskah.)"), {
+          align: rtl ? "right" : "left",
+        });
+      } else {
+        for (const entri of pustaka) {
+          doc.text(satuBaris(entri), { align: rtl ? "right" : "left" });
+          doc.moveDown(0.5);
+        }
+      }
     }
 
     const jumlahHalamanDepan = 2; // sampul + daftar isi

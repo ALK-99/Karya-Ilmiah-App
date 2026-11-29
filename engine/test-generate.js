@@ -27,6 +27,24 @@ async function uji(templateId, jenis, bahasa = "id") {
   bab[0].paragraf = [...contohParagraf, ...contohParagraf, ...contohParagraf];
   if (bab[1]) bab[1].paragraf = [...contohParagraf, ...contohParagraf];
 
+  // Tandai beberapa kalimat dengan penanda kutipan [[kutip:...]] - dipakai
+  // menguji sistem footnote/Ibid/Op.Cit (stai-ali-id, stai-ali-ar) dan
+  // bodynote-apa+Daftar Pustaka (umum-apa-id). Sengaja dibuat: rujukan #1
+  // dipakai 2x BERTURUT-TURUT (harus jadi "Ibid"), lalu rujukan #2 beda,
+  // lalu BALIK ke rujukan #1 lagi setelah diselingi (harus jadi "Op.Cit").
+  if (bab[0].paragraf[0]) {
+    bab[0].paragraf[0] += " [[kutip:Ahmad Fauzi|2019|Psikologi Pendidikan|45]]";
+  }
+  if (bab[0].paragraf[1]) {
+    bab[0].paragraf[1] += " [[kutip:Ahmad Fauzi|2019|Psikologi Pendidikan|46]]";
+  }
+  if (bab[0].paragraf[2]) {
+    bab[0].paragraf[2] += " [[kutip:Siti Aminah|2020|Metodologi Riset|12]]";
+  }
+  if (bab[1] && bab[1].paragraf[0]) {
+    bab[1].paragraf[0] += " [[kutip:Ahmad Fauzi|2019|Psikologi Pendidikan|50]]";
+  }
+
   const dataKarya = {
     judul:
       bahasa === "ar"

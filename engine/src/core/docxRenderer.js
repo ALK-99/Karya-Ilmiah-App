@@ -14,6 +14,7 @@ const {
   convertMillimetersToTwip,
 } = require("docx");
 const { estimatePageNumbers, estimatePageNumbersWith } = require("docx/layout");
+const { buatPencatatKutipan, prosesTeksKutipan } = require("./kutipanHelper");
 
 const LABEL_JENIS = {
   skripsi: "SKRIPSI",
@@ -153,6 +154,11 @@ async function renderDocx(dataKarya, template, outputPath) {
     })
   );
 
+  // Satu pencatat kutipan utk SELURUH dokumen - lihat kutipanHelper.js utk
+  // sintaks penanda [[kutip:...]] dan logika Ibid./Op.Cit./Daftar Pustaka.
+  const pencatatKutipan = buatPencatatKutipan(template.sistemKutipan);
+  const modeCatatanKaki = template.sistemKutipan !== "bodynote-apa";
+
   for (const bab of dataKarya.bab) {
     children.push(
       paragrafRtlAware({
@@ -174,7 +180,16 @@ async function renderDocx(dataKarya, template, outputPath) {
       ? bab.paragraf
       : ["(Isi BAB ini belum ditulis.)"];
 
-    for (const teks of isiParagraf) {
+    // Catatan kaki BAB ini (gaya "catatan akhir bab" - lihat kutipanHelper.js).
+    const catatanBabIni = [];
+
+    for (const teksAsli of isiParagraf) {
+      const teks = modeCatatanKaki
+        ? prosesTeksKutipan(teksAsli, pencatatKutipan, template.sistemKutipan, (nomor, teksCatatan) =>
+            catatanBabIni.push({ nomor, teksCatatan })
+          )
+        : prosesTeksKutipan(teksAsli, pencatatKutipan, template.sistemKutipan);
+
       children.push(
         paragrafRtlAware({
           alignment: rtl ? AlignmentType.RIGHT : alignment,
@@ -187,6 +202,73 @@ async function renderDocx(dataKarya, template, outputPath) {
           children: [new TextRun({ text: teks, ...propsFont(fontIsi) })],
         })
       );
+    }
+
+    if (catatanBabIni.length > 0) {
+      children.push(
+        paragrafRtlAware({
+          alignment: rtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+          spacing: { before: 200 },
+          border: { top: { style: "single", size: 4, space: 4, color: "999999" } },
+          children: [
+            new TextRun({ text: rtl ? "الهوامش:" : "Catatan Kaki:", bold: true, ...propsFont(fontIsi - 2) }),
+          ],
+        })
+      );
+      for (const c of catatanBabIni) {
+        children.push(
+          paragrafRtlAware({
+            alignment: rtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+            spacing: { after: 40 },
+            children: [
+              new TextRun({ text: `${c.nomor}. ${c.teksCatatan}`, ...propsFont(fontIsi - 2) }),
+            ],
+          })
+        );
+      }
+    }
+  }
+
+  // ---------- Daftar Pustaka (khusus mode bodynote-apa) ----------
+  // Diberi style Heading1 juga, sama seperti judul BAB - TOC di atas
+  // otomatis ikut mendaftarnya (tidak perlu logika tambahan, beda dengan
+  // versi PDF yang harus mendaftarkan entri daftar isi secara manual).
+  if (!modeCatatanKaki) {
+    const pustaka = pencatatKutipan.daftarPustaka();
+    children.push(
+      paragrafRtlAware({
+        heading: HeadingLevel.HEADING_1,
+        pageBreakBefore: true,
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 400, after: 200 },
+        children: [
+          new TextRun({ text: rtl ? "المراجع" : "DAFTAR PUSTAKA", bold: true, ...propsFont(fontJudulBab) }),
+        ],
+      })
+    );
+    if (pustaka.length === 0) {
+      children.push(
+        paragrafRtlAware({
+          alignment: rtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+          children: [
+            new TextRun({
+              text: rtl ? "(لا توجد مراجع بعد)" : "(Belum ada rujukan yang ditandai di naskah.)",
+              ...propsFont(fontIsi),
+            }),
+          ],
+        })
+      );
+    } else {
+      for (const entri of pustaka) {
+        children.push(
+          paragrafRtlAware({
+            alignment: rtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+            indent: rtl ? { right: 480, hanging: 480 } : { left: 480, hanging: 480 },
+            spacing: { after: 160 },
+            children: [new TextRun({ text: entri, ...propsFont(fontIsi) })],
+          })
+        );
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 const PptxGenJS = require("pptxgenjs");
+const { buatPencatatKutipan, prosesTeksKutipan } = require("./kutipanHelper");
 
 const LABEL_JENIS = {
   skripsi: "SKRIPSI",
@@ -62,18 +63,70 @@ async function renderPptx(dataKarya, template, outputPath) {
     x: 0.7, y: 1.2, w: 8.6, h: 4, fontSize: 16, fontFace: fontNama, align: rtl ? "right" : "left", valign: "top",
   });
 
+  // Satu pencatat kutipan utk SELURUH presentasi - lihat kutipanHelper.js
+  // utk sintaks penanda [[kutip:...]] yang diketik di kotak isi BAB.
+  const pencatatKutipan = buatPencatatKutipan(template.sistemKutipan);
+  const modeCatatanKaki = template.sistemKutipan !== "bodynote-apa";
+  const semuaCatatanKaki = []; // dikumpulkan lintas-BAB, ditampilkan 1 slide di akhir
+
   for (const bab of dataKarya.bab) {
     const slide = pptx.addSlide();
     slide.addText([bab.nomor, bab.judul].filter(Boolean).join(rtl ? " - " : " - "), {
       x: 0.5, y: 0.3, w: 9, h: 0.8, fontSize: 22, bold: true, fontFace: fontNama, align: rtl ? "right" : "left",
     });
 
+    // Penanda kutipan diproses SEBELUM dipotong 160 karakter - supaya
+    // penanda [[kutip:...]] tidak pernah terpotong jadi teks rusak.
     const poin = (bab.paragraf && bab.paragraf.length > 0 ? bab.paragraf : ["(Isi BAB ini belum ditulis.)"])
-      .map((teks) => ({ text: teks.length > 160 ? teks.slice(0, 157) + "..." : teks }));
+      .map((teksAsli) => {
+        const teks = prosesTeksKutipan(teksAsli, pencatatKutipan, template.sistemKutipan, (nomor, teksCatatan) =>
+          semuaCatatanKaki.push({ nomor, teksCatatan })
+        );
+        return { text: teks.length > 160 ? teks.slice(0, 157) + "..." : teks };
+      });
 
     slide.addText(poin, {
       x: 0.5, y: 1.2, w: 9, h: 4, fontSize: 14, fontFace: fontNama, bullet: true, valign: "top", align: alignIsi,
     });
+  }
+
+  // ---------- Slide terakhir: catatan kaki ATAU daftar pustaka ----------
+  // Satu slide konsolidasi di akhir (bukan per-BAB) - lebih sederhana dan
+  // tetap akurat karena nomor catatan ([1], [2], ...) sudah tertulis di
+  // slide isi masing-masing, jadi pembaca tinggal mencocokkan ke sini.
+  if (modeCatatanKaki && semuaCatatanKaki.length > 0) {
+    const slideCatatan = pptx.addSlide();
+    slideCatatan.addText(rtl ? "الهوامش" : "CATATAN KAKI", {
+      x: 0.5, y: 0.3, w: 9, h: 0.7, align: "center", fontSize: 22, bold: true, fontFace: fontNama,
+    });
+    slideCatatan.addText(
+      // breakLine:true per entri (BUKAN "\n" manual disisipkan ke teks) -
+      // supaya tiap catatan jadi PARAGRAF SUNGGUHAN (<a:p> terpisah) di
+      // XML, bukan satu paragraf raksasa berisi newline mentah. Sempat
+      // dicoba pakai "\n" manual - hasilnya tetap tampil pecah baris di
+      // layar, TAPI XML-nya jadi rusak (satu <a:p> memuat beberapa
+      // <a:pPr algn="r"> duplikat, tidak valid per skema OOXML), dan
+      // akibatnya LibreOffice malah merender rata KIRI walau kode minta
+      // rata kanan - terbukti lewat pembongkaran XML + tangkapan layar
+      // nyata sebelum perbaikan ini.
+      semuaCatatanKaki.map((c) => ({
+        text: `${c.nomor}. ${c.teksCatatan}`,
+        options: { breakLine: true },
+      })),
+      { x: 0.7, y: 1.2, w: 8.6, h: 4, fontSize: 13, fontFace: fontNama, align: alignIsi, valign: "top" }
+    );
+  } else if (!modeCatatanKaki) {
+    const pustaka = pencatatKutipan.daftarPustaka();
+    const slidePustaka = pptx.addSlide();
+    slidePustaka.addText(rtl ? "المراجع" : "DAFTAR PUSTAKA", {
+      x: 0.5, y: 0.3, w: 9, h: 0.7, align: "center", fontSize: 22, bold: true, fontFace: fontNama,
+    });
+    slidePustaka.addText(
+      pustaka.length > 0
+        ? pustaka.map((e) => ({ text: e, options: { breakLine: true } }))
+        : [{ text: rtl ? "(لا توجد مراجع بعد)" : "(Belum ada rujukan yang ditandai di naskah.)" }],
+      { x: 0.7, y: 1.2, w: 8.6, h: 4, fontSize: 14, fontFace: fontNama, align: alignIsi, valign: "top" }
+    );
   }
 
   // Nomor slide di tiap slide (dihitung otomatis oleh PowerPoint/Impress
