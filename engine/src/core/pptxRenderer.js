@@ -1,5 +1,6 @@
 const PptxGenJS = require("pptxgenjs");
 const { buatPencatatKutipan, prosesTeksKutipan } = require("./kutipanHelper");
+const { muatGambar, hitungUkuranTampil, kumpulkanGambar } = require("./gambarHelper");
 
 const LABEL_JENIS = {
   skripsi: "SKRIPSI",
@@ -52,16 +53,50 @@ async function renderPptx(dataKarya, template, outputPath) {
   // jadi slide BAB ke-n SELALU ada di slide nomor (n + 2). Tidak butuh trik
   // "render lalu balik lagi" seperti di PDF/DOCX karena PowerPoint tidak
   // punya reflow halaman - 1 BAB = 1 slide, pasti dan selalu.
+  // Kumpulan semua gambar (lintas BAB) + nomor slide tujuan tiap BAB/gambar -
+  // SEMUA DIHITUNG dulu di sini (bukan ditaksir) sebelum satupun slide BAB
+  // dibuat, karena kalau ada gambar, tiap BAB bisa makan LEBIH dari 1 slide
+  // (1 slide isi + 1 slide per gambar di BAB itu) - jadi nomor slide BAB ke-n
+  // tidak lagi selalu "n+2" begitu saja seperti sebelum fitur gambar ada.
+  const semuaGambar = kumpulkanGambar(dataKarya.bab);
+  const adaGambar = semuaGambar.length > 0;
+  let nomorSlideBerjalan = 2 + (adaGambar ? 1 : 0); // 1=sampul, 2=daftar isi, (+1 kalau ada slide daftar gambar)
+  const nomorSlideBab = [];
+  const nomorSlideGambar = []; // urutan SAMA dgn semuaGambar (babIdx lalu urutan dalam bab - lihat gambarHelper.js)
+  dataKarya.bab.forEach((bab) => {
+    nomorSlideBerjalan += 1;
+    nomorSlideBab.push(nomorSlideBerjalan);
+    (bab.gambar || []).forEach(() => {
+      nomorSlideBerjalan += 1;
+      nomorSlideGambar.push(nomorSlideBerjalan);
+    });
+  });
+
   const slideDaftarIsi = pptx.addSlide();
   slideDaftarIsi.addText(rtl ? "الفهرس" : "DAFTAR ISI", {
     x: 0.5, y: 0.3, w: 9, h: 0.7, align: "center", fontSize: 22, bold: true, fontFace: fontNama,
   });
   const entriDaftarIsi = dataKarya.bab.map((bab, i) => ({
-    text: `${[bab.nomor, bab.judul].filter(Boolean).join(rtl ? " - " : " - ")}  —  ${rtl ? "الشريحة" : "Slide"} ${i + 3}\n`,
+    text: `${[bab.nomor, bab.judul].filter(Boolean).join(rtl ? " - " : " - ")}  —  ${rtl ? "الشريحة" : "Slide"} ${nomorSlideBab[i]}\n`,
   }));
   slideDaftarIsi.addText(entriDaftarIsi, {
     x: 0.7, y: 1.2, w: 8.6, h: 4, fontSize: 16, fontFace: fontNama, align: rtl ? "right" : "left", valign: "top",
   });
+
+  // ---------- Slide Daftar Gambar (kalau ada gambar) ----------
+  // Ditaruh tepat setelah Daftar Isi, sama seperti posisi di docx/pdf.
+  if (adaGambar) {
+    const slideDaftarGambar = pptx.addSlide();
+    slideDaftarGambar.addText(rtl ? "قائمة الأشكال" : "DAFTAR GAMBAR", {
+      x: 0.5, y: 0.3, w: 9, h: 0.7, align: "center", fontSize: 22, bold: true, fontFace: fontNama,
+    });
+    const entriDaftarGambar = semuaGambar.map((g, i) => ({
+      text: `${rtl ? "الشكل" : "Gambar"} ${g.label}: ${g.keterangan}  —  ${rtl ? "الشريحة" : "Slide"} ${nomorSlideGambar[i]}\n`,
+    }));
+    slideDaftarGambar.addText(entriDaftarGambar, {
+      x: 0.7, y: 1.2, w: 8.6, h: 4, fontSize: 16, fontFace: fontNama, align: rtl ? "right" : "left", valign: "top",
+    });
+  }
 
   // Satu pencatat kutipan utk SELURUH presentasi - lihat kutipanHelper.js
   // utk sintaks penanda [[kutip:...]] yang diketik di kotak isi BAB.
@@ -69,7 +104,7 @@ async function renderPptx(dataKarya, template, outputPath) {
   const modeCatatanKaki = template.sistemKutipan !== "bodynote-apa";
   const semuaCatatanKaki = []; // dikumpulkan lintas-BAB, ditampilkan 1 slide di akhir
 
-  for (const bab of dataKarya.bab) {
+  dataKarya.bab.forEach((bab, babIdx) => {
     const slide = pptx.addSlide();
     slide.addText([bab.nomor, bab.judul].filter(Boolean).join(rtl ? " - " : " - "), {
       x: 0.5, y: 0.3, w: 9, h: 0.8, fontSize: 22, bold: true, fontFace: fontNama, align: rtl ? "right" : "left",
@@ -88,7 +123,45 @@ async function renderPptx(dataKarya, template, outputPath) {
     slide.addText(poin, {
       x: 0.5, y: 1.2, w: 9, h: 4, fontSize: 14, fontFace: fontNama, bullet: true, valign: "top", align: alignIsi,
     });
-  }
+
+    // ---------- Slide gambar (1 slide TERSENDIRI per gambar) ----------
+    // Beda dari docx/pdf (gambar disisipkan DI DALAM alur teks BAB) - di
+    // presentasi gambar perlu ruang sendiri supaya kelihatan jelas dari
+    // jarak jauh saat sidang, jadi tiap gambar dikasih slide penuh langsung
+    // setelah slide isi BAB-nya.
+    (bab.gambar || []).forEach((g, i) => {
+      const labelG = `${babIdx + 1}.${i + 1}`;
+      const slideGbr = pptx.addSlide();
+      let dataGbr;
+      try {
+        dataGbr = muatGambar(g.file);
+      } catch (e) {
+        // Sama seperti docx/pdf: 1 gambar gagal TIDAK BOLEH menggagalkan
+        // seluruh ekspor - tampilkan slide peringatan, lanjut ke gambar
+        // berikutnya. Nomor slide yg sudah dihitung di pre-pass di atas
+        // tetap akurat krn slide ini tetap dibuat (cuma isinya beda).
+        slideGbr.addText(`[PERINGATAN] ${e.message}`, {
+          x: 0.7, y: 2, w: 8.6, h: 1.5, align: "center", valign: "top", fontSize: 14, fontFace: fontNama, color: "B00000",
+        });
+        return;
+      }
+      // Satuan hitungUkuranTampil() di sini INCH (lebar layout "A4ish" 10in,
+      // tinggi 5.63in) - lihat gambarHelper.js: fungsinya cuma menjaga
+      // proporsi, satuannya ikut nilai maks yang kita kasih.
+      const { lebar, tinggi } = hitungUkuranTampil(dataGbr.lebarAsli, dataGbr.tinggiAsli, 8, 3.7);
+      const mimeGbr = dataGbr.tipe === "jpg" ? "jpeg" : dataGbr.tipe; // "image/jpg" bukan MIME baku
+      slideGbr.addImage({
+        data: `data:image/${mimeGbr};base64,${dataGbr.buffer.toString("base64")}`,
+        x: (10 - lebar) / 2,
+        y: 0.5,
+        w: lebar,
+        h: tinggi,
+      });
+      slideGbr.addText(`${rtl ? "الشكل" : "Gambar"} ${labelG}: ${g.keterangan || ""}`, {
+        x: 0.5, y: 0.5 + tinggi + 0.15, w: 9, h: 0.6, align: "center", bold: true, fontSize: 14, fontFace: fontNama,
+      });
+    });
+  });
 
   // ---------- Slide terakhir: catatan kaki ATAU daftar pustaka ----------
   // Satu slide konsolidasi di akhir (bukan per-BAB) - lebih sederhana dan

@@ -213,6 +213,82 @@ body.mode-rtl #inp-judul {
   direction: rtl;
 }
 
+/* ---------- Bagian "Gambar di BAB ini" ---------- */
+.bagian-gambar {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--garis);
+}
+.bagian-gambar-judul {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tinta-muda);
+  margin-bottom: 8px;
+}
+.daftar-gambar-bab { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+
+.item-gambar-bab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--garis);
+  border-radius: 4px;
+  background: var(--input-bg);
+}
+.thumb-gambar-bab {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--garis);
+  flex-shrink: 0;
+  background: var(--krem);
+}
+.thumb-gambar-hilang {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 10px;
+  color: var(--merah-error);
+  padding: 4px;
+}
+.item-gambar-bab-kanan { flex: 1; min-width: 0; }
+.item-gambar-bab-nama {
+  font-size: 11.5px;
+  color: var(--tinta-muda);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+.input-keterangan-gambar { font-size: 12.5px; padding: 5px 8px; }
+
+.btn-hapus-gambar {
+  background: transparent;
+  border-color: var(--merah-error);
+  color: var(--merah-error);
+  padding: 5px 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.btn-hapus-gambar:hover { background: var(--error-bg); }
+
+.btn-tambah-gambar {
+  border-color: var(--garis);
+  color: var(--tinta);
+  padding: 6px 12px;
+  font-size: 12.5px;
+}
+.btn-tambah-gambar:hover { background: var(--garis); }
+
+body.mode-rtl .bagian-gambar-judul,
+body.mode-rtl .item-gambar-bab-nama {
+  text-align: right;
+}
+body.mode-rtl .item-gambar-bab { flex-direction: row-reverse; }
+
 .pesan-error {
   margin-top: 14px;
   background: var(--error-bg);

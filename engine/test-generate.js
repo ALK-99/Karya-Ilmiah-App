@@ -45,6 +45,19 @@ async function uji(templateId, jenis, bahasa = "id") {
     bab[1].paragraf[0] += " [[kutip:Ahmad Fauzi|2019|Psikologi Pendidikan|50]]";
   }
 
+  // Uji fitur sisip gambar: BAB I dikasih 2 gambar (1 lanskap, 1 potret -
+  // supaya terlihat skala proporsionalnya benar utk dua orientasi), BAB II
+  // dikasih 1 gambar yg filenya SENGAJA tidak ada (uji pesan error gambar
+  // hilang tidak menggagalkan seluruh ekspor).
+  const asetDir = path.join(__dirname, "test-assets");
+  bab[0].gambar = [
+    { file: path.join(asetDir, "contoh1.png"), keterangan: bahasa === "ar" ? "رسم بياني توضيحي" : "Diagram alur penelitian" },
+    { file: path.join(asetDir, "contoh2-potrait.jpg"), keterangan: bahasa === "ar" ? "صورة توضيحية عمودية" : "Dokumentasi kegiatan" },
+  ];
+  if (bab[1]) {
+    bab[1].gambar = [{ file: path.join(asetDir, "tidak-ada.png"), keterangan: "Gambar yang sengaja hilang" }];
+  }
+
   const dataKarya = {
     judul:
       bahasa === "ar"

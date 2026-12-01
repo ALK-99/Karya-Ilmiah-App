@@ -4,10 +4,12 @@ const {
   Packer,
   Paragraph,
   TextRun,
+  ImageRun,
   AlignmentType,
   LineRuleType,
   HeadingLevel,
   TableOfContents,
+  StyleLevel,
   LeaderType,
   Footer,
   PageNumber,
@@ -15,6 +17,7 @@ const {
 } = require("docx");
 const { estimatePageNumbers, estimatePageNumbersWith } = require("docx/layout");
 const { buatPencatatKutipan, prosesTeksKutipan } = require("./kutipanHelper");
+const { muatGambar, hitungUkuranTampil, kumpulkanGambar } = require("./gambarHelper");
 
 const LABEL_JENIS = {
   skripsi: "SKRIPSI",
@@ -79,6 +82,14 @@ async function renderDocx(dataKarya, template, outputPath) {
 
   const tahun = dataKarya.tahun || String(new Date().getFullYear());
   const labelJenis = LABEL_JENIS[dataKarya.jenis] || "";
+
+  // Lebar konten halaman dalam pixel@96dpi (satuan yang dipakai ImageRun) -
+  // kertas diasumsikan A4 (21cm), konsisten dengan semua template yang ada
+  // saat ini. Dipakai untuk membatasi lebar tampil gambar maksimal.
+  const lebarKontenPx =
+    (21 - template.kertas.marginCm.kiri - template.kertas.marginCm.kanan) * (96 / 2.54);
+
+  const semuaGambar = kumpulkanGambar(dataKarya.bab);
 
   const children = [];
 
@@ -154,12 +165,43 @@ async function renderDocx(dataKarya, template, outputPath) {
     })
   );
 
+  // ---------- Daftar Gambar ----------
+  // Cuma ditampilkan kalau memang ada gambar di naskah (skripsi tanpa
+  // gambar tidak perlu halaman kosong "Daftar Gambar"). Pakai paragraph
+  // style KHUSUS "CaptionGambar" (didaftarkan di opsi `styles` Document di
+  // bawah) + TableOfContents TERPISAH yang menyisir style itu lewat
+  // `stylesWithLevels` (BUKAN headingStyleRange, supaya tidak ikut
+  // menyedot judul BAB) - nomor halamannya tetap ASLI dari estimator
+  // docx/layout yang sama dipakai Daftar Isi (estimator jalan sekali untuk
+  // SELURUH dokumen, dipakai bersama oleh semua field TOC di dalamnya).
+  if (semuaGambar.length > 0) {
+    children.push(
+      paragrafRtlAware({
+        alignment: AlignmentType.CENTER,
+        pageBreakBefore: true,
+        spacing: { after: 400 },
+        children: [
+          new TextRun({
+            text: rtl ? "قائمة الأشكال" : "DAFTAR GAMBAR",
+            bold: true,
+            ...propsFont(fontJudulBab),
+          }),
+        ],
+      }),
+      new TableOfContents(rtl ? "قائمة الأشكال" : "Daftar Gambar", {
+        hyperlink: true,
+        stylesWithLevels: [new StyleLevel("CaptionGambar", 1)],
+        tabLeader: LeaderType.DOT,
+      })
+    );
+  }
+
   // Satu pencatat kutipan utk SELURUH dokumen - lihat kutipanHelper.js utk
   // sintaks penanda [[kutip:...]] dan logika Ibid./Op.Cit./Daftar Pustaka.
   const pencatatKutipan = buatPencatatKutipan(template.sistemKutipan);
   const modeCatatanKaki = template.sistemKutipan !== "bodynote-apa";
 
-  for (const bab of dataKarya.bab) {
+  for (const [babIdx, bab] of dataKarya.bab.entries()) {
     children.push(
       paragrafRtlAware({
         heading: HeadingLevel.HEADING_1,
@@ -227,6 +269,78 @@ async function renderDocx(dataKarya, template, outputPath) {
         );
       }
     }
+
+    // ---------- Gambar BAB ini ----------
+    // Diletakkan setelah teks+catatan kaki BAB (bukan disisipkan di tengah
+    // paragraf - data gambar dari GUI bukan penanda inline seperti kutipan,
+    // melainkan daftar terpisah per BAB). Paragraf keterangan diberi style
+    // "CaptionGambar" supaya ikut terdeteksi TableOfContents Daftar Gambar
+    // di atas.
+    if (bab.gambar && bab.gambar.length > 0) {
+      bab.gambar.forEach((g, i) => {
+        const labelG = `${babIdx + 1}.${i + 1}`;
+        let dataGbr;
+        try {
+          dataGbr = muatGambar(g.file);
+        } catch (e) {
+          // Gagal baca SATU gambar tidak boleh menggagalkan SELURUH ekspor -
+          // tampilkan sebagai teks peringatan di posisi gambar itu (warna
+          // merah, BUKAN simbol "⚠" - lihat catatan serupa di pdfRenderer.js
+          // soal glyph yang tidak didukung encoding font standar).
+          children.push(
+            // SENGAJA bukan paragrafRtlAware() - paragraf ini dipaksa TIDAK
+            // bidi (walau dokumennya template Arab) karena isinya 100%
+            // Latin/ASCII (pesan error path file). Sudah dicoba cuma memaksa
+            // rightToLeft:false di level RUN (lewat propsFont override) tapi
+            // tidak berpengaruh - cek file .docx mentah (unzip + baca XML)
+            // membuktikan rtl run-nya memang berhasil jadi false, tapi
+            // LibreOffice/Word TETAP menata ulang urutan kata ("[PERINGATAN]"
+            // pindah ke akhir kalimat) karena itu mengikuti arah PARAGRAF
+            // (<w:bidi/>), bukan properti run. Makanya paragrafnya sendiri
+            // yang harus dibikin non-bidi, bukan cuma run-nya - ditemukan
+            // lewat screenshot nyata + baca XML mentah, bukan dugaan. Lihat
+            // juga catatan soal glyph "⚠" di pdfRenderer.js.
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              children: [
+                new TextRun({
+                  text: `[PERINGATAN] ${e.message}`,
+                  color: "B00000",
+                  size: fontIsi - 2,
+                }),
+              ],
+            })
+          );
+          return;
+        }
+        const { lebar, tinggi } = hitungUkuranTampil(dataGbr.lebarAsli, dataGbr.tinggiAsli, lebarKontenPx * 0.85, 420);
+        children.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 200 },
+            children: [
+              new ImageRun({
+                type: dataGbr.tipe,
+                data: dataGbr.buffer,
+                transformation: { width: Math.round(lebar), height: Math.round(tinggi) },
+              }),
+            ],
+          }),
+          paragrafRtlAware({
+            style: "CaptionGambar",
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 120, after: 300 },
+            children: [
+              new TextRun({
+                text: `${rtl ? "الشكل" : "Gambar"} ${labelG}: ${g.keterangan || ""}`,
+                bold: true,
+                ...propsFont(fontIsi - 2),
+              }),
+            ],
+          })
+        );
+      });
+    }
   }
 
   // ---------- Daftar Pustaka (khusus mode bodynote-apa) ----------
@@ -288,6 +402,20 @@ async function renderDocx(dataKarya, template, outputPath) {
   const doc = new Document({
     features: { updateFields: true },
     pageNumbers: estimatorHalaman,
+    // Style "CaptionGambar" didaftarkan di sini supaya TableOfContents
+    // Daftar Gambar di atas (yang menyisir lewat stylesWithLevels) bisa
+    // menemukannya - tanpa style terdaftar, Word tidak tahu style id ini
+    // valid dan field Daftar Gambar akan kosong saat dibuka.
+    styles: {
+      paragraphStyles: [
+        {
+          id: "CaptionGambar",
+          name: "Caption Gambar",
+          basedOn: "Normal",
+          next: "Normal",
+        },
+      ],
+    },
     sections: [
       {
         properties: {

@@ -3,6 +3,7 @@ const path = require("path");
 const PDFDocument = require("pdfkit");
 const { tulisParagrafRtl, teksSatuBarisRtl } = require("./rtlLayout");
 const { buatPencatatKutipan, prosesTeksKutipan } = require("./kutipanHelper");
+const { muatGambar, hitungUkuranTampil, kumpulkanGambar } = require("./gambarHelper");
 
 const FONT_DIR = path.join(__dirname, "..", "..", "assets", "fonts");
 const AMIRI_REGULAR = path.join(FONT_DIR, "Amiri-Regular.ttf");
@@ -124,6 +125,46 @@ function renderPdf(dataKarya, template, outputPath) {
 
     const lineGap = (template.spasiBaris - 1) * ukuranIsi * 0.9;
 
+    // ---------- Daftar Gambar (halaman direservasi DI DEPAN, sebelum BAB
+    // ditulis) ----------
+    // Sama prinsipnya dengan Daftar Isi (nomor halaman asli, bukan kosong),
+    // tapi beda tantangan: jumlah gambar bisa banyak dan perlu LEBIH dari 1
+    // halaman, sedangkan pdfkit tidak bisa "menyisipkan" halaman di tengah
+    // dokumen yang sudah ditulis (addPage() SELALU menambah di paling akhir
+    // buffer). Jadi jumlah halaman Daftar Gambar harus DITAKSIR DULU dari
+    // jumlah entri (sebelum tahu isi/panjang tiap BAB) dan dipesan lewat
+    // doc.addPage() sejumlah taksiran itu SEBELUM BAB mulai ditulis.
+    // Taksiran sengaja longgar (anggap tiap entri makan ~2 baris) supaya
+    // risiko kurang halaman kecil; kalau tetap meleset (captionnya sangat
+    // panjang), entri lanjut menumpuk rapat di halaman reservasi TERAKHIR
+    // tanpa pindah halaman baru - keterbatasan yang disadari, bukan crash.
+    const semuaGambar = kumpulkanGambar(dataKarya.bab);
+    const TINGGI_BARIS_GAMBAR = ukuranIsi * 1.8 * 2;
+    const halamanDaftarGambar = [];
+    let yBarisDaftarGambar = 0;
+    if (semuaGambar.length > 0) {
+      const areaTinggi = doc.page.height - margin.top - margin.bottom;
+      const ruangJudul = template.font.ukuranJudulBab * 1.8 + ukuranIsi * 2.5;
+      const barisHalamanPertama = Math.max(1, Math.floor((areaTinggi - ruangJudul) / TINGGI_BARIS_GAMBAR));
+      const barisHalamanLanjutan = Math.max(1, Math.floor(areaTinggi / TINGGI_BARIS_GAMBAR));
+      let sisa = semuaGambar.length - barisHalamanPertama;
+      let jumlahHalaman = 1;
+      while (sisa > 0) {
+        jumlahHalaman++;
+        sisa -= barisHalamanLanjutan;
+      }
+      for (let h = 0; h < jumlahHalaman; h++) {
+        doc.addPage();
+        halamanDaftarGambar.push(doc.bufferedPageRange().count - 1);
+      }
+      doc.switchToPage(halamanDaftarGambar[0]);
+      doc.font(fontTebal).fontSize(template.font.ukuranJudulBab);
+      doc.text(satuBaris(rtl ? "قائمة الأشكال" : "DAFTAR GAMBAR"), { align: "center" });
+      doc.moveDown(1.5);
+      yBarisDaftarGambar = doc.y;
+    }
+    const entriDaftarGambar = []; // { label, keterangan, indeksHalaman }
+
     // Satu pencatat kutipan utk SELURUH dokumen (bukan per-BAB) - supaya
     // nomor catatan kaki terus berurut dari BAB I sampai BAB terakhir, dan
     // supaya Ibid./Op.Cit. bisa mendeteksi rujukan yang sama walau beda BAB,
@@ -132,7 +173,7 @@ function renderPdf(dataKarya, template, outputPath) {
     const pencatatKutipan = buatPencatatKutipan(template.sistemKutipan);
     const modeCatatanKaki = template.sistemKutipan !== "bodynote-apa";
 
-    for (const bab of dataKarya.bab) {
+    for (const [babIdx, bab] of dataKarya.bab.entries()) {
       // BAB baru = halaman baru (rapi, dan supaya nomor halaman daftar isi
       // menunjuk ke halaman TEPAT tempat judul BAB itu dimulai).
       doc.addPage();
@@ -229,6 +270,58 @@ function renderPdf(dataKarya, template, outputPath) {
           doc.moveDown(0.2);
         }
       }
+
+      // ---------- Gambar BAB ini ----------
+      // Diletakkan setelah teks+catatan kaki BAB (bukan disisipkan di
+      // tengah paragraf - data gambar dari GUI memang bukan penanda inline
+      // seperti kutipan, tapi daftar terpisah per BAB) - urutan tampil:
+      // gambar, lalu keterangan "Gambar x.y: ..." tebal di bawahnya rata
+      // tengah, konvensi baku karya ilmiah.
+      if (bab.gambar && bab.gambar.length > 0) {
+        bab.gambar.forEach((g, i) => {
+          const labelG = `${babIdx + 1}.${i + 1}`;
+          let dataGbr;
+          try {
+            dataGbr = muatGambar(g.file);
+          } catch (e) {
+            // Gagal baca SATU gambar tidak boleh menggagalkan SELURUH
+            // ekspor - tampilkan sebagai teks peringatan di posisi gambar
+            // itu, lanjutkan sisanya, supaya user tetap dapat file utuh dan
+            // tahu persis gambar mana yang perlu dipilih ulang.
+            doc.font(fontIsi).fontSize(ukuranIsi - 2);
+            doc.fillColor("#b00000");
+            // "[PERINGATAN]" biasa, BUKAN simbol "⚠" - glyph itu tidak ada
+            // di encoding font standar pdfkit (Times-Roman WinAnsi / Amiri),
+            // hasilnya tampil sebagai karakter nyasar ("&") kalau dipaksakan
+            // - ketahuan lewat tangkapan layar nyata, bukan dugaan.
+            doc.text(satuBaris(`[PERINGATAN] ${e.message}`), { align: "center" });
+            doc.fillColor("#000000");
+            doc.moveDown(0.8);
+            return;
+          }
+          const { lebar, tinggi } = hitungUkuranTampil(
+            dataGbr.lebarAsli,
+            dataGbr.tinggiAsli,
+            lebarHalaman * 0.85,
+            320
+          );
+          if (doc.y + tinggi > doc.page.height - margin.bottom) doc.addPage();
+          const xTengah = margin.left + (lebarHalaman - lebar) / 2;
+          doc.image(dataGbr.buffer, xTengah, doc.y, { width: lebar, height: tinggi });
+          doc.y += tinggi;
+          doc.moveDown(0.3);
+          doc.font(fontTebal).fontSize(ukuranIsi - 1);
+          doc.text(satuBaris(`${rtl ? "الشكل" : "Gambar"} ${labelG}: ${g.keterangan || ""}`), {
+            align: "center",
+          });
+          doc.moveDown(0.8);
+          entriDaftarGambar.push({
+            label: labelG,
+            keterangan: g.keterangan || "",
+            indeksHalaman: doc.bufferedPageRange().count - 1,
+          });
+        });
+      }
     }
 
     // ---------- Daftar Pustaka (khusus mode bodynote-apa) ----------
@@ -253,7 +346,7 @@ function renderPdf(dataKarya, template, outputPath) {
       }
     }
 
-    const jumlahHalamanDepan = 2; // sampul + daftar isi
+    const jumlahHalamanDepan = 2 + halamanDaftarGambar.length; // sampul + daftar isi + daftar gambar
     function labelHalaman(indeksHalaman) {
       if (indeksHalaman < jumlahHalamanDepan) {
         const urutanDepan = indeksHalaman + 1; // 1-based di antara halaman depan
@@ -275,6 +368,33 @@ function renderPdf(dataKarya, template, outputPath) {
         rtl,
       });
       yBarisDaftarIsi += TINGGI_BARIS_DAFTAR_ISI;
+    }
+
+    // ---------- Balik ke halaman Daftar Gambar: tulis entri + nomor asli ----------
+    // Jalan terus ke halaman reservasi BERIKUTNYA (sudah disiapkan di atas)
+    // begitu baris sekarang sudah mepet margin bawah, BUKAN menambah
+    // halaman baru (sudah dipesan duluan, lihat catatan taksiran di atas).
+    if (halamanDaftarGambar.length > 0) {
+      let indeksHalamanAktif = 0;
+      doc.switchToPage(halamanDaftarGambar[0]);
+      doc.font(fontIsi).fontSize(ukuranIsi);
+      let yGbr = yBarisDaftarGambar;
+      for (const entri of entriDaftarGambar) {
+        if (yGbr + TINGGI_BARIS_GAMBAR > doc.page.height - margin.bottom) {
+          indeksHalamanAktif = Math.min(indeksHalamanAktif + 1, halamanDaftarGambar.length - 1);
+          doc.switchToPage(halamanDaftarGambar[indeksHalamanAktif]);
+          yGbr = margin.top;
+        }
+        tulisBarisDaftarIsi(doc, {
+          judul: satuBaris(`${rtl ? "الشكل" : "Gambar"} ${entri.label}: ${entri.keterangan}`),
+          labelHalaman: labelHalaman(entri.indeksHalaman),
+          x: margin.left,
+          width: lebarHalaman,
+          y: yGbr,
+          rtl,
+        });
+        yGbr += TINGGI_BARIS_GAMBAR;
+      }
     }
 
     // ---------- Nomor halaman di footer semua halaman (kecuali sampul) ----------

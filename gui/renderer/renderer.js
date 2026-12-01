@@ -135,8 +135,100 @@ function renderKartuBab() {
     });
     kartu.appendChild(textarea);
 
+    kartu.appendChild(buatBagianGambar(bab, idx));
+
     daftarBab.appendChild(kartu);
   });
+}
+
+// ---------- Bagian "Gambar di BAB ini" ----------
+// Dipisah dari renderKartuBab() supaya tidak terlalu panjang. Daftar gambar
+// disimpan di kerangkaSekarang[idx].gambar = [{file, keterangan}, ...] -
+// field ini ikut terbawa otomatis saat ekspor karena kumpulkanDataKarya()
+// memakai kerangkaSekarang apa adanya (lihat gambarHelper.js di engine utk
+// cara field ini dibaca saat render docx/pdf/pptx).
+function buatBagianGambar(bab, idx) {
+  const rtl = bahasaSekarang === "ar";
+  const bagian = document.createElement("div");
+  bagian.className = "bagian-gambar";
+
+  const label = document.createElement("div");
+  label.className = "bagian-gambar-judul";
+  label.textContent = rtl ? "الصور في هذا الفصل" : "Gambar di BAB ini";
+  bagian.appendChild(label);
+
+  const daftarEl = document.createElement("div");
+  daftarEl.className = "daftar-gambar-bab";
+  (bab.gambar || []).forEach((g, gIdx) => {
+    const item = document.createElement("div");
+    item.className = "item-gambar-bab";
+
+    const thumb = document.createElement("img");
+    thumb.className = "thumb-gambar-bab";
+    thumb.alt = "";
+    thumb.src = "file://" + g.file;
+    thumb.onerror = () => {
+      // File sudah dipindah/dihapus sejak dipilih - jangan tampilkan ikon
+      // gambar rusak bawaan browser, ganti jadi kotak peringatan kecil.
+      thumb.replaceWith(Object.assign(document.createElement("div"), {
+        className: "thumb-gambar-bab thumb-gambar-hilang",
+        textContent: "File tidak ditemukan",
+      }));
+    };
+    item.appendChild(thumb);
+
+    const kananItem = document.createElement("div");
+    kananItem.className = "item-gambar-bab-kanan";
+
+    const namaFile = document.createElement("div");
+    namaFile.className = "item-gambar-bab-nama";
+    namaFile.textContent = g.file.split(/[\\/]/).pop();
+    namaFile.title = g.file;
+    kananItem.appendChild(namaFile);
+
+    const inputKeterangan = document.createElement("input");
+    inputKeterangan.className = "input input-keterangan-gambar";
+    inputKeterangan.type = "text";
+    inputKeterangan.placeholder = rtl ? "وصف توضيحي للصورة..." : "Keterangan gambar (jadi caption)...";
+    inputKeterangan.value = g.keterangan || "";
+    inputKeterangan.dir = rtl ? "rtl" : "ltr";
+    inputKeterangan.addEventListener("input", () => {
+      kerangkaSekarang[idx].gambar[gIdx].keterangan = inputKeterangan.value;
+      jadwalkanAutosave();
+    });
+    kananItem.appendChild(inputKeterangan);
+    item.appendChild(kananItem);
+
+    const btnHapus = document.createElement("button");
+    btnHapus.type = "button";
+    btnHapus.className = "btn btn-hapus-gambar";
+    btnHapus.textContent = "Hapus";
+    btnHapus.addEventListener("click", () => {
+      kerangkaSekarang[idx].gambar.splice(gIdx, 1);
+      renderKartuBab();
+      jadwalkanAutosave();
+    });
+    item.appendChild(btnHapus);
+
+    daftarEl.appendChild(item);
+  });
+  bagian.appendChild(daftarEl);
+
+  const btnTambah = document.createElement("button");
+  btnTambah.type = "button";
+  btnTambah.className = "btn btn-ghost btn-tambah-gambar";
+  btnTambah.textContent = rtl ? "+ أضف صورة" : "+ Tambah Gambar";
+  btnTambah.addEventListener("click", async () => {
+    const hasil = await window.api.pilihGambar();
+    if (!hasil.ok) return; // dibatalkan user, bukan error - tidak perlu pesan apa pun
+    if (!kerangkaSekarang[idx].gambar) kerangkaSekarang[idx].gambar = [];
+    kerangkaSekarang[idx].gambar.push({ file: hasil.path, keterangan: "" });
+    renderKartuBab();
+    jadwalkanAutosave();
+  });
+  bagian.appendChild(btnTambah);
+
+  return bagian;
 }
 
 async function muatKerangkaUntukJenis(jenis) {

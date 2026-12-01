@@ -132,6 +132,22 @@ ipcMain.handle("app:kerangka", (event, { jenis, bahasa }) => {
   }
 });
 
+// ---------- IPC: pilih file gambar (BAB) ----------
+// Dialog file bawaan sistem operasi, dibatasi ke jpg/png saja (lihat
+// gambarHelper.js - cuma dua format ini yang didukung konsisten di
+// docx/pdf/pptx). Mengembalikan path absolut di komputer user - path ini
+// disimpan apa adanya di dataKarya, lalu dibaca ulang dari disk saat ekspor
+// (lihat gambarHelper.js: muatGambar()).
+ipcMain.handle("app:pilih-gambar", async () => {
+  const hasil = await dialog.showOpenDialog(mainWindow, {
+    title: "Pilih Gambar",
+    properties: ["openFile"],
+    filters: [{ name: "Gambar (JPG/PNG)", extensions: ["jpg", "jpeg", "png"] }],
+  });
+  if (hasil.canceled || hasil.filePaths.length === 0) return { ok: false, batal: true };
+  return { ok: true, path: hasil.filePaths[0] };
+});
+
 // ---------- IPC: ekspor dokumen ----------
 ipcMain.handle("app:ekspor", async (event, payload) => {
   const { format, dataKarya, templateId } = payload;
