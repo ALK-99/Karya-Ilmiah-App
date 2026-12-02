@@ -1,6 +1,7 @@
 const PptxGenJS = require("pptxgenjs");
 const { buatPencatatKutipan, prosesTeksKutipan } = require("./kutipanHelper");
 const { muatGambar, hitungUkuranTampil, kumpulkanGambar } = require("./gambarHelper");
+const { kumpulkanTabel } = require("./tabelHelper");
 
 const LABEL_JENIS = {
   skripsi: "SKRIPSI",
@@ -60,15 +61,29 @@ async function renderPptx(dataKarya, template, outputPath) {
   // tidak lagi selalu "n+2" begitu saja seperti sebelum fitur gambar ada.
   const semuaGambar = kumpulkanGambar(dataKarya.bab);
   const adaGambar = semuaGambar.length > 0;
-  let nomorSlideBerjalan = 2 + (adaGambar ? 1 : 0); // 1=sampul, 2=daftar isi, (+1 kalau ada slide daftar gambar)
+  const semuaTabel = kumpulkanTabel(dataKarya.bab);
+  const adaTabel = semuaTabel.length > 0;
+  // 1=sampul, 2=daftar isi, (+1 kalau ada slide daftar gambar), (+1 kalau
+  // ada slide daftar tabel - ditaruh TEPAT SETELAH daftar gambar, sama
+  // urutannya dgn docx/pdf).
+  let nomorSlideBerjalan = 2 + (adaGambar ? 1 : 0) + (adaTabel ? 1 : 0);
   const nomorSlideBab = [];
   const nomorSlideGambar = []; // urutan SAMA dgn semuaGambar (babIdx lalu urutan dalam bab - lihat gambarHelper.js)
+  const nomorSlideTabel = []; // urutan SAMA dgn semuaTabel (babIdx lalu urutan dalam bab - lihat tabelHelper.js)
   dataKarya.bab.forEach((bab) => {
     nomorSlideBerjalan += 1;
     nomorSlideBab.push(nomorSlideBerjalan);
+    // Urutan di dalam 1 BAB: slide isi BAB -> slide per Gambar -> slide per
+    // Tabel - HARUS PERSIS SAMA dgn urutan slide yg benar-benar dibuat di
+    // forEach bab loop di bawah, kalau tidak nomor di Daftar Gambar/Tabel
+    // jadi salah tunjuk.
     (bab.gambar || []).forEach(() => {
       nomorSlideBerjalan += 1;
       nomorSlideGambar.push(nomorSlideBerjalan);
+    });
+    (bab.tabel || []).forEach(() => {
+      nomorSlideBerjalan += 1;
+      nomorSlideTabel.push(nomorSlideBerjalan);
     });
   });
 
@@ -94,6 +109,20 @@ async function renderPptx(dataKarya, template, outputPath) {
       text: `${rtl ? "الشكل" : "Gambar"} ${g.label}: ${g.keterangan}  —  ${rtl ? "الشريحة" : "Slide"} ${nomorSlideGambar[i]}\n`,
     }));
     slideDaftarGambar.addText(entriDaftarGambar, {
+      x: 0.7, y: 1.2, w: 8.6, h: 4, fontSize: 16, fontFace: fontNama, align: rtl ? "right" : "left", valign: "top",
+    });
+  }
+
+  // ---------- Slide Daftar Tabel (kalau ada tabel) ----------
+  if (adaTabel) {
+    const slideDaftarTabel = pptx.addSlide();
+    slideDaftarTabel.addText(rtl ? "قائمة الجداول" : "DAFTAR TABEL", {
+      x: 0.5, y: 0.3, w: 9, h: 0.7, align: "center", fontSize: 22, bold: true, fontFace: fontNama,
+    });
+    const entriDaftarTabel = semuaTabel.map((t, i) => ({
+      text: `${rtl ? "الجدول" : "Tabel"} ${t.label}: ${t.keterangan}  —  ${rtl ? "الشريحة" : "Slide"} ${nomorSlideTabel[i]}\n`,
+    }));
+    slideDaftarTabel.addText(entriDaftarTabel, {
       x: 0.7, y: 1.2, w: 8.6, h: 4, fontSize: 16, fontFace: fontNama, align: rtl ? "right" : "left", valign: "top",
     });
   }
@@ -159,6 +188,65 @@ async function renderPptx(dataKarya, template, outputPath) {
       });
       slideGbr.addText(`${rtl ? "الشكل" : "Gambar"} ${labelG}: ${g.keterangan || ""}`, {
         x: 0.5, y: 0.5 + tinggi + 0.15, w: 9, h: 0.6, align: "center", bold: true, fontSize: 14, fontFace: fontNama,
+      });
+    });
+
+    // ---------- Slide tabel (1 slide TERSENDIRI per tabel) ----------
+    // Sama alasan dgn gambar: butuh ruang sendiri biar kebaca jelas dari
+    // jarak jauh saat sidang. Dibuat PERSIS SETELAH slide-slide gambar BAB
+    // ini (urutan harus sama dgn pre-pass nomorSlideTabel di atas).
+    (bab.tabel || []).forEach((t, i) => {
+      const labelT = `${babIdx + 1}.${i + 1}`;
+      const kolom = t.kolom || [];
+      const barisData = t.baris || [];
+      const slideTbl = pptx.addSlide();
+      if (kolom.length === 0) {
+        // Tabel tanpa kolom (data cacat dari GUI) - slide TETAP dibuat
+        // (supaya nomor slide hasil pre-pass di atas tetap akurat), tapi
+        // badan tabel dilewati & diganti pesan peringatan, bukan crash.
+        slideTbl.addText(`[PERINGATAN] Tabel "${t.keterangan || labelT}" tidak punya kolom - dilewati.`, {
+          x: 0.7, y: 2, w: 8.6, h: 1.5, align: "center", valign: "top", fontSize: 14, fontFace: fontNama, color: "B00000",
+        });
+        return;
+      }
+
+      // Urutan kolom DIBALIK utk Arab - sama pola dgn pdfRenderer.js
+      // (urutanKolom) dan docxRenderer.js (visuallyRightToLeft), supaya
+      // kolom logis pertama tampil di sisi KANAN pada versi Arab.
+      const urutanKolom = rtl ? [...kolom.keys()].reverse() : [...kolom.keys()];
+      const warnaHeader = "E8E3D8";
+      const opsiSelHeader = {
+        bold: true,
+        fill: { color: warnaHeader },
+        align: "center",
+        valign: "middle",
+        fontFace: fontNama,
+        fontSize: 13,
+        color: "1a1a1a",
+      };
+      const opsiSelData = {
+        align: "center",
+        valign: "middle",
+        fontFace: fontNama,
+        fontSize: 12,
+        color: "1a1a1a",
+      };
+      const barisHeader = urutanKolom.map((kIdx) => ({ text: String(kolom[kIdx] ?? ""), options: opsiSelHeader }));
+      const barisTabelPptx = [
+        barisHeader,
+        ...barisData.map((r) => urutanKolom.map((kIdx) => ({ text: String(r[kIdx] ?? ""), options: opsiSelData }))),
+      ];
+      const lebarKolomIn = 8.6 / kolom.length;
+      slideTbl.addTable(barisTabelPptx, {
+        x: (10 - 8.6) / 2,
+        y: 1.0,
+        w: 8.6,
+        colW: new Array(kolom.length).fill(lebarKolomIn),
+        border: { type: "solid", color: "999999", pt: 0.75 },
+        autoPage: false, // tabel di slide selalu 1 badan utuh, TIDAK dibelah pptxgenjs ke slide tambahan (beda dari badan teks BAB yg bisa overflow) - supaya nomor slide hasil pre-pass tetap akurat
+      });
+      slideTbl.addText(`${rtl ? "الجدول" : "Tabel"} ${labelT}: ${t.keterangan || ""}`, {
+        x: 0.5, y: 0.3, w: 9, h: 0.6, align: "center", bold: true, fontSize: 16, fontFace: fontNama,
       });
     });
   });
