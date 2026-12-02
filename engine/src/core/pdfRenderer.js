@@ -1,9 +1,15 @@
 const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
-const { tulisParagrafRtl, teksSatuBarisRtl } = require("./rtlLayout");
+const {
+  tulisParagrafRtl,
+  teksSatuBarisRtl,
+  tulisCaptionTengah,
+  bungkusRtlJadiBarisVisual,
+} = require("./rtlLayout");
 const { buatPencatatKutipan, prosesTeksKutipan } = require("./kutipanHelper");
 const { muatGambar, hitungUkuranTampil, kumpulkanGambar } = require("./gambarHelper");
+const { kumpulkanTabel } = require("./tabelHelper");
 
 const FONT_DIR = path.join(__dirname, "..", "..", "assets", "fonts");
 const AMIRI_REGULAR = path.join(FONT_DIR, "Amiri-Regular.ttf");
@@ -165,6 +171,36 @@ function renderPdf(dataKarya, template, outputPath) {
     }
     const entriDaftarGambar = []; // { label, keterangan, indeksHalaman }
 
+    // ---------- Daftar Tabel (halaman direservasi DI DEPAN) ----------
+    // Pola SAMA PERSIS dgn Daftar Gambar di atas (lihat catatan di sana utk
+    // alasan kenapa harus direservasi dulu, bukan disisip belakangan).
+    const semuaTabel = kumpulkanTabel(dataKarya.bab);
+    const TINGGI_BARIS_TABEL_DAFTAR = ukuranIsi * 1.8 * 2;
+    const halamanDaftarTabel = [];
+    let yBarisDaftarTabel = 0;
+    if (semuaTabel.length > 0) {
+      const areaTinggi = doc.page.height - margin.top - margin.bottom;
+      const ruangJudul = template.font.ukuranJudulBab * 1.8 + ukuranIsi * 2.5;
+      const barisHalamanPertama = Math.max(1, Math.floor((areaTinggi - ruangJudul) / TINGGI_BARIS_TABEL_DAFTAR));
+      const barisHalamanLanjutan = Math.max(1, Math.floor(areaTinggi / TINGGI_BARIS_TABEL_DAFTAR));
+      let sisa = semuaTabel.length - barisHalamanPertama;
+      let jumlahHalaman = 1;
+      while (sisa > 0) {
+        jumlahHalaman++;
+        sisa -= barisHalamanLanjutan;
+      }
+      for (let h = 0; h < jumlahHalaman; h++) {
+        doc.addPage();
+        halamanDaftarTabel.push(doc.bufferedPageRange().count - 1);
+      }
+      doc.switchToPage(halamanDaftarTabel[0]);
+      doc.font(fontTebal).fontSize(template.font.ukuranJudulBab);
+      doc.text(satuBaris(rtl ? "قائمة الجداول" : "DAFTAR TABEL"), { align: "center" });
+      doc.moveDown(1.5);
+      yBarisDaftarTabel = doc.y;
+    }
+    const entriDaftarTabel = []; // { label, keterangan, indeksHalaman }
+
     // Satu pencatat kutipan utk SELURUH dokumen (bukan per-BAB) - supaya
     // nomor catatan kaki terus berurut dari BAB I sampai BAB terakhir, dan
     // supaya Ibid./Op.Cit. bisa mendeteksi rujukan yang sama walau beda BAB,
@@ -311,13 +347,110 @@ function renderPdf(dataKarya, template, outputPath) {
           doc.y += tinggi;
           doc.moveDown(0.3);
           doc.font(fontTebal).fontSize(ukuranIsi - 1);
-          doc.text(satuBaris(`${rtl ? "الشكل" : "Gambar"} ${labelG}: ${g.keterangan || ""}`), {
-            align: "center",
+          // caption BISA lebih dari 1 baris kalau keterangannya panjang -
+          // jangan pakai satuBaris()+doc.text biasa di sini, lihat
+          // komentar di tulisCaptionTengah() (rtlLayout.js) kenapa itu bisa
+          // bikin urutan kata Arab berantakan saat teks kepanjangan.
+          tulisCaptionTengah(doc, `${rtl ? "الشكل" : "Gambar"} ${labelG}: ${g.keterangan || ""}`, {
+            rtl,
+            x: margin.left,
+            width: lebarHalaman,
           });
           doc.moveDown(0.8);
           entriDaftarGambar.push({
             label: labelG,
             keterangan: g.keterangan || "",
+            indeksHalaman: doc.bufferedPageRange().count - 1,
+          });
+        });
+      }
+
+      // ---------- Tabel BAB ini ----------
+      // Posisi sama dgn Gambar (setelah teks+catatan kaki). Lebar kolom
+      // dibagi RATA. Kalau seluruh tabel tidak muat sisa halaman, pindah
+      // halaman baru DULU (bukan memotong tabel di tengah baris) - cukup
+      // utk tabel data sederhana yg jadi target tahap ini.
+      if (bab.tabel && bab.tabel.length > 0) {
+        bab.tabel.forEach((t, i) => {
+          const labelT = `${babIdx + 1}.${i + 1}`;
+          const kolom = t.kolom || [];
+          const barisData = t.baris || [];
+          if (kolom.length === 0) return; // tabel tanpa kolom = data tidak valid, lewati diam-diam
+
+          const tinggiBarisTabel = (ukuranIsi + 6) * 1.5;
+          // Perkiraan tinggi caption DIIKUTKAN di sini (bukan cuma badan
+          // tabel) - cukup kasar (anggap 2 baris caption), tujuannya cuma
+          // supaya tabel pendek + caption pendek/sedang cenderung tetap
+          // nempel 1 halaman bareng gambar sebelumnya, bukan patokan pas.
+          // tulisCaptionTengah() di bawah tetap jadi pengaman TERAKHIR
+          // (cegah caption sendiri kepotong lintas halaman) kalau
+          // perkiraan kasar di sini meleset.
+          const tinggiTotalTabel =
+            tinggiBarisTabel * (barisData.length + 1) + (ukuranIsi - 1) * 1.3 * 2;
+          if (doc.y + tinggiTotalTabel > doc.page.height - margin.bottom) doc.addPage();
+
+          const lebarKolom = lebarHalaman / kolom.length;
+          // Urutan kolom dibalik utk Arab (kolom logis pertama tampil PALING
+          // KANAN) - meniru visuallyRightToLeft di docxRenderer.js supaya
+          // arah baca tabel konsisten dgn arah baca naskahnya.
+          const urutanKolom = rtl ? [...kolom.keys()].reverse() : [...kolom.keys()];
+
+          function gambarBarisTabel(nilaiPerKolom, { tebal, isian }) {
+            const yAwal = doc.y;
+            doc.font(tebal ? fontTebal : fontIsi).fontSize(ukuranIsi - 2);
+            if (isian) {
+              doc.save();
+              doc.rect(margin.left, yAwal, lebarHalaman, tinggiBarisTabel).fill(isian);
+              doc.restore();
+            }
+            urutanKolom.forEach((kIdxAsli, posisi) => {
+              const xSel = margin.left + posisi * lebarKolom;
+              doc
+                .fillColor("#000000")
+                .text(satuBaris(String(nilaiPerKolom[kIdxAsli] ?? "")), xSel + 4, yAwal + 5, {
+                  width: lebarKolom - 8,
+                  align: "center",
+                  lineBreak: false,
+                });
+            });
+            // Garis kotak sel (vertikal antar kolom + horizontal bawah baris)
+            doc.lineWidth(0.5).strokeColor("#999999");
+            for (let g = 0; g <= kolom.length; g++) {
+              const xGaris = margin.left + g * lebarKolom;
+              doc.moveTo(xGaris, yAwal).lineTo(xGaris, yAwal + tinggiBarisTabel).stroke();
+            }
+            doc
+              .moveTo(margin.left, yAwal + tinggiBarisTabel)
+              .lineTo(margin.left + lebarHalaman, yAwal + tinggiBarisTabel)
+              .stroke();
+            doc.y = yAwal + tinggiBarisTabel;
+          }
+
+          gambarBarisTabel(kolom, { tebal: true, isian: "#E8E3D8" });
+          barisData.forEach((r) => gambarBarisTabel(r || [], { tebal: false, isian: null }));
+
+          doc.moveDown(0.5);
+          doc.font(fontTebal).fontSize(ukuranIsi - 1).fillColor("#000000");
+          // doc.x WAJIB dikembalikan ke margin.left di sini: baris sel tabel
+          // di atas digambar dgn posisi x/y ABSOLUT (bukan alur normal), jadi
+          // doc.x tertinggal di posisi kolom TERAKHIR yg digambar - kalau
+          // tidak dikembalikan, tulisCaptionTengah() di bawah dianggap
+          // mulai dari situ dan lebar yg tersisa jadi sempit (ketahuan
+          // lewat tangkapan layar nyata, bukan dugaan).
+          doc.x = margin.left;
+          // caption bisa >1 baris (lihat uji "Tabel dengan sel kosong dan
+          // baris tidak lengkap") - pakai tulisCaptionTengah(), BUKAN
+          // satuBaris()+doc.text biasa, supaya urutan kata Arab tetap benar
+          // walau terbungkus ke beberapa baris (lihat rtlLayout.js).
+          tulisCaptionTengah(doc, `${rtl ? "الجدول" : "Tabel"} ${labelT}: ${t.keterangan || ""}`, {
+            rtl,
+            x: margin.left,
+            width: lebarHalaman,
+          });
+          doc.moveDown(0.8);
+          entriDaftarTabel.push({
+            label: labelT,
+            keterangan: t.keterangan || "",
             indeksHalaman: doc.bufferedPageRange().count - 1,
           });
         });
@@ -346,7 +479,7 @@ function renderPdf(dataKarya, template, outputPath) {
       }
     }
 
-    const jumlahHalamanDepan = 2 + halamanDaftarGambar.length; // sampul + daftar isi + daftar gambar
+    const jumlahHalamanDepan = 2 + halamanDaftarGambar.length + halamanDaftarTabel.length; // sampul + daftar isi + daftar gambar + daftar tabel
     function labelHalaman(indeksHalaman) {
       if (indeksHalaman < jumlahHalamanDepan) {
         const urutanDepan = indeksHalaman + 1; // 1-based di antara halaman depan
@@ -360,7 +493,7 @@ function renderPdf(dataKarya, template, outputPath) {
     doc.font(fontIsi).fontSize(ukuranIsi);
     for (const entri of entriDaftarIsi) {
       tulisBarisDaftarIsi(doc, {
-        judul: satuBaris(entri.judul),
+        judul: entri.judul,
         labelHalaman: labelHalaman(entri.indeksHalaman),
         x: margin.left,
         width: lebarHalaman,
@@ -386,7 +519,7 @@ function renderPdf(dataKarya, template, outputPath) {
           yGbr = margin.top;
         }
         tulisBarisDaftarIsi(doc, {
-          judul: satuBaris(`${rtl ? "الشكل" : "Gambar"} ${entri.label}: ${entri.keterangan}`),
+          judul: `${rtl ? "الشكل" : "Gambar"} ${entri.label}: ${entri.keterangan}`,
           labelHalaman: labelHalaman(entri.indeksHalaman),
           x: margin.left,
           width: lebarHalaman,
@@ -394,6 +527,30 @@ function renderPdf(dataKarya, template, outputPath) {
           rtl,
         });
         yGbr += TINGGI_BARIS_GAMBAR;
+      }
+    }
+
+    // ---------- Balik ke halaman Daftar Tabel: tulis entri + nomor asli ----------
+    if (halamanDaftarTabel.length > 0) {
+      let indeksHalamanAktif = 0;
+      doc.switchToPage(halamanDaftarTabel[0]);
+      doc.font(fontIsi).fontSize(ukuranIsi);
+      let yTbl = yBarisDaftarTabel;
+      for (const entri of entriDaftarTabel) {
+        if (yTbl + TINGGI_BARIS_TABEL_DAFTAR > doc.page.height - margin.bottom) {
+          indeksHalamanAktif = Math.min(indeksHalamanAktif + 1, halamanDaftarTabel.length - 1);
+          doc.switchToPage(halamanDaftarTabel[indeksHalamanAktif]);
+          yTbl = margin.top;
+        }
+        tulisBarisDaftarIsi(doc, {
+          judul: `${rtl ? "الجدول" : "Tabel"} ${entri.label}: ${entri.keterangan}`,
+          labelHalaman: labelHalaman(entri.indeksHalaman),
+          x: margin.left,
+          width: lebarHalaman,
+          y: yTbl,
+          rtl,
+        });
+        yTbl += TINGGI_BARIS_TABEL_DAFTAR;
       }
     }
 
@@ -436,35 +593,92 @@ function renderPdf(dataKarya, template, outputPath) {
  * judul rata kanan - meniru arah baca kanan-ke-kiri.
  */
 function tulisBarisDaftarIsi(doc, { judul, labelHalaman, x, width, y, rtl }) {
+  // CATATAN PENTING: `lineBreak:false` di pdfkit TIDAK berarti "jangan
+  // bungkus ke baris baru" seperti yang dikira semula (sudah dicek
+  // langsung di source pdfkit: lineBreak hanya menentukan pakai
+  // breakAtWhitespaceOnly atau tidak - wrapping tetap jalan selama
+  // `width` diberikan). Jadi kalau `judul` kepanjangan, pdfkit TETAP akan
+  // membungkusnya ke >1 baris sendiri - dan kalau itu terjadi pada teks
+  // Arab yang SUDAH dibalik urutan katanya (anggapan lama: "ini kan cuma
+  // 1 baris"), urutan katanya jadi berantakan di titik potongnya. Sudah
+  // kebukti lewat tangkapan layar nyata (entri "Tabel 2.1" yg
+  // keterangannya panjang). Makanya di sini: utk rtl, baris dibungkus
+  // SENDIRI dulu (dalam urutan baca, lebar dihitung benar), BARU
+  // masing-masing baris hasil bungkusan itu dibalik urutan katanya -
+  // baru dikirim ke pdfkit SATU BARIS PER doc.text (dgn width lebar yg
+  // cukup longgar supaya pdfkit tidak coba membungkus ulang).
   const lebarLabel = doc.widthOfString(labelHalaman);
   const lebarTitik = doc.widthOfString(".");
   const JARAK = 4;
+  const lebarKolomJudul = width - lebarLabel - 20;
+  const tinggiBaris = doc.currentLineHeight(true);
 
   if (!rtl) {
-    doc.text(judul, x, y, { lineBreak: false, width: width - lebarLabel - 20 });
-    const lebarJudul = Math.min(doc.widthOfString(judul), width - lebarLabel - 20);
-    const xMulaiTitik = x + lebarJudul + JARAK;
+    // Lebar box SENGAJA dibiarkan pas (lebarKolomJudul), bukan dilebarkan:
+    // tiap baris hasil bungkusLatinJadiBaris() sudah dijamin muat di lebar
+    // itu (dihitung dgn lebar yg sama), jadi pdfkit tidak akan membungkus
+    // ulang - melebarkan box di sini TIDAK PERLU utk align kiri (default),
+    // tapi KALAU dilebarkan di cabang rtl di bawah (align:"right"), jangkar
+    // rata-kanannya malah ikut geser - makanya dua cabang ini SENGAJA
+    // dibuat beda (lihat catatan di cabang rtl).
+    const barisJudul = bungkusLatinJadiBaris(doc, judul, lebarKolomJudul);
+    barisJudul.forEach((b, i) => doc.text(b, x, y + i * tinggiBaris, { width: lebarKolomJudul }));
+    const lebarBarisTerakhir = Math.min(
+      doc.widthOfString(barisJudul[barisJudul.length - 1] || ""),
+      lebarKolomJudul
+    );
+    const yBarisTitik = y + (barisJudul.length - 1) * tinggiBaris;
+    const xMulaiTitik = x + lebarBarisTerakhir + JARAK;
     const xAkhirTitik = x + width - lebarLabel - JARAK;
     let titik = "";
     for (let px = xMulaiTitik; px < xAkhirTitik - lebarTitik; px += lebarTitik) titik += ".";
-    if (titik) doc.text(titik, xMulaiTitik, y, { lineBreak: false });
-    doc.text(labelHalaman, x + width - lebarLabel, y, { lineBreak: false });
+    if (titik) doc.text(titik, xMulaiTitik, yBarisTitik, { lineBreak: false, width: width * 2 });
+    doc.text(labelHalaman, x + width - lebarLabel, yBarisTitik, { lineBreak: false });
   } else {
-    // Teks Arab rata kanan dari tepi kanan area konten.
-    doc.text(judul, x + lebarLabel + 20, y, {
-      lineBreak: false,
-      width: width - lebarLabel - 20,
-      align: "right",
-    });
-    const lebarJudul = Math.min(doc.widthOfString(judul), width - lebarLabel - 20);
+    // Teks Arab rata kanan dari tepi kanan area konten. Lebar box DI SINI
+    // WAJIB persis lebarKolomJudul (bukan dilebarkan) - align:"right"
+    // menjangkar ke tepi KANAN box, jadi kalau box dilebarkan tepi
+    // kanannya ikut geser dan tulisan jadi salah posisi (sempat kejadian
+    // saat dicoba *1.5 di sini - ketahuan krn baris tabel RTL jadi
+    // menjorok ke kanan tidak sejajar dgn baris 1-barisnya).
+    const barisVisual = bungkusRtlJadiBarisVisual(doc, judul, lebarKolomJudul);
+    barisVisual.forEach((b, i) =>
+      doc.text(b, x + lebarLabel + 20, y + i * tinggiBaris, {
+        width: lebarKolomJudul,
+        align: "right",
+      })
+    );
+    const lebarBarisTerakhir = Math.min(
+      doc.widthOfString(barisVisual[barisVisual.length - 1] || ""),
+      lebarKolomJudul
+    );
+    const yBarisTitik = y + (barisVisual.length - 1) * tinggiBaris;
     const xKananJudul = x + width; // tepi kanan area konten
-    const xMulaiJudul = xKananJudul - lebarJudul;
+    const xMulaiJudul = xKananJudul - lebarBarisTerakhir;
     const xAkhirTitik = x + lebarLabel + JARAK;
     let titik = "";
     for (let px = xMulaiJudul - JARAK; px > xAkhirTitik + lebarTitik; px -= lebarTitik) titik += ".";
-    if (titik) doc.text(titik, xAkhirTitik, y, { lineBreak: false, width: xMulaiJudul - JARAK - xAkhirTitik });
-    doc.text(labelHalaman, x, y, { lineBreak: false });
+    if (titik) doc.text(titik, xAkhirTitik, yBarisTitik, { lineBreak: false, width: xMulaiJudul - JARAK - xAkhirTitik });
+    doc.text(labelHalaman, x, yBarisTitik, { lineBreak: false });
   }
+}
+
+/** Versi Latin dari bungkusRtlJadiBarisVisual() - bungkus logis saja, tanpa perlu dibalik urutan katanya. */
+function bungkusLatinJadiBaris(doc, teks, lebarTersedia) {
+  const kata = String(teks ?? "").split(/\s+/).filter((k) => k.length > 0);
+  const baris = [];
+  let sekarang = [];
+  for (const k of kata) {
+    const coba = [...sekarang, k].join(" ");
+    if (sekarang.length > 0 && doc.widthOfString(coba) > lebarTersedia) {
+      baris.push(sekarang.join(" "));
+      sekarang = [k];
+    } else {
+      sekarang.push(k);
+    }
+  }
+  if (sekarang.length > 0) baris.push(sekarang.join(" "));
+  return baris.length > 0 ? baris : [""];
 }
 
 module.exports = { renderPdf };

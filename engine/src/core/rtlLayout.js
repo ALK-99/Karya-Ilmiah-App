@@ -110,4 +110,84 @@ function teksSatuBarisRtl(teks) {
   return susunVisualSatuBaris(teks);
 }
 
-module.exports = { tulisParagrafRtl, teksSatuBarisRtl, susunVisualSatuBaris };
+/**
+ * Tulis sebuah "caption" (keterangan Gambar/Tabel, dll) RATA TENGAH, yang
+ * BOLEH lebih dari satu baris kalau teksnya panjang.
+ *
+ * KENAPA FUNGSI INI PERLU ADA SENDIRI (bukan cuma pakai teksSatuBarisRtl +
+ * doc.text(..., {align:"center"})): teksSatuBarisRtl() cuma menyusun ulang
+ * urutan kata utk SATU baris. Kalau hasilnya lalu diserahkan ke pdfkit dan
+ * ternyata kepanjangan, PDFKIT SENDIRI yang akan memenggalnya jadi >1
+ * baris - padahal pemenggalan itu terjadi PADA STRING YANG SUDAH DIBALIK
+ * urutannya, bukan pada urutan baca asli. Hasilnya kata-kata jadi
+ * berantakan/baris ganda dgn urutan salah. Ini SUDAH TERBUKTI lewat
+ * tangkapan layar nyata (caption tabel edge-case di uji Arab, baris
+ * "2.1: Tabel dengan sel kosong..."), bukan dugaan.
+ *
+ * Perbaikannya: kalau rtl, bungkus baris SENDIRI dulu di urutan BACA
+ * (pakai pecahBarisLogis, yg menghitung lebar dgn benar krn belum
+ * dibalik), BARU tiap baris hasil bungkusan itu dibalik urutan katanya
+ * (teksSatuBarisRtl) dan ditulis satu-satu dgn lineBreak:false supaya
+ * pdfkit tidak ikut membungkus ulang. Untuk non-rtl, teks Latin biasa
+ * sudah aman dibungkus langsung oleh pdfkit (tidak ada masalah urutan
+ * kata), jadi cukup doc.text biasa.
+ *
+ * Font & ukuran harus sudah di-set lewat doc.font(...).fontSize(...)
+ * SEBELUM memanggil fungsi ini. opt: { rtl, x, width, spasiBaris }.
+ * Mengembalikan posisi Y setelah caption selesai ditulis (dipakai kalau
+ * perlu doc.y manual sesudahnya, meski kebanyakan pemanggil cukup lanjut
+ * doc.moveDown()).
+ */
+function tulisCaptionTengah(doc, teks, opt) {
+  const { rtl, x, width, spasiBaris = 1 } = opt;
+  const tinggiBaris = doc.currentLineHeight(true) * spasiBaris;
+  const barisLogis = rtl ? pecahBarisLogis(doc, teks, width) : [teks]; // non-rtl: cukup 1 "baris logis", pdfkit yg bungkus sendiri di bawah
+  // Pindah halaman DULU kalau caption (bisa >1 baris) tidak akan muat di
+  // sisa halaman sekarang - supaya baris-barisnya TIDAK TERPOTONG ke
+  // halaman berikutnya di tengah caption yg sama. Sempat ketahuan lewat
+  // tangkapan layar nyata: caption Arab 2-baris kepotong jadi baris
+  // pertama di halaman N dan baris kedua "nyasar" sendirian di halaman
+  // N+1, karena pengecekan muat/tidak sebelumnya cuma menghitung badan
+  // tabel, bukan ikut menghitung tinggi caption di bawahnya.
+  // Dikali 1.25 sbg jaga-jaga: doc.currentLineHeight() ternyata pernah
+  // meleset tipis dari tinggi baris Arab (Amiri) yg sungguhan dirender,
+  // sampai baris terakhir caption kepotong ke halaman berikutnya padahal
+  // perkiraan tanpa jaga-jaga ini bilang "masih muat" - ketahuan lewat
+  // tangkapan layar nyata, bukan dugaan.
+  const tinggiEstimasi = rtl
+    ? tinggiBaris * barisLogis.length * 1.25
+    : doc.heightOfString(teks, { width, align: "center" }) * 1.1;
+  if (doc.y + tinggiEstimasi > doc.page.height - doc.page.margins.bottom) {
+    doc.addPage();
+  }
+  if (!rtl) {
+    doc.text(teks, x, doc.y, { width, align: "center" });
+    return doc.y;
+  }
+  for (const b of barisLogis) {
+    doc.text(susunVisualSatuBaris(b), x, doc.y, { width, align: "center", lineBreak: false });
+    doc.y += tinggiBaris;
+  }
+  return doc.y;
+}
+
+/**
+ * Pecah+susun-ulang teks (urutan logis/baca) jadi daftar baris yang SUDAH
+ * dalam urutan VISUAL (siap dikirim ke doc.text per baris), dipakai utk
+ * judul baris Daftar Isi/Daftar Gambar/Daftar Tabel yang kadang kepanjangan
+ * (lihat tulisBarisDaftarIsi() di pdfRenderer.js). Beda dgn
+ * tulisCaptionTengah(): ini cuma MENGHITUNG baris-barisnya, tidak langsung
+ * menulis - pemanggil yg atur posisi x/y tiap baris sendiri (karena baris
+ * TOC juga perlu gambar titik-titik + nomor halaman di sampingnya).
+ */
+function bungkusRtlJadiBarisVisual(doc, teks, lebarTersedia) {
+  return pecahBarisLogis(doc, teks, lebarTersedia).map(susunVisualSatuBaris);
+}
+
+module.exports = {
+  tulisParagrafRtl,
+  teksSatuBarisRtl,
+  susunVisualSatuBaris,
+  tulisCaptionTengah,
+  bungkusRtlJadiBarisVisual,
+};

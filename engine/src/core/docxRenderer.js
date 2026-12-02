@@ -5,6 +5,12 @@ const {
   Paragraph,
   TextRun,
   ImageRun,
+  Table,
+  TableRow,
+  TableCell,
+  WidthType,
+  BorderStyle,
+  ShadingType,
   AlignmentType,
   LineRuleType,
   HeadingLevel,
@@ -18,6 +24,7 @@ const {
 const { estimatePageNumbers, estimatePageNumbersWith } = require("docx/layout");
 const { buatPencatatKutipan, prosesTeksKutipan } = require("./kutipanHelper");
 const { muatGambar, hitungUkuranTampil, kumpulkanGambar } = require("./gambarHelper");
+const { kumpulkanTabel } = require("./tabelHelper");
 
 const LABEL_JENIS = {
   skripsi: "SKRIPSI",
@@ -90,6 +97,7 @@ async function renderDocx(dataKarya, template, outputPath) {
     (21 - template.kertas.marginCm.kiri - template.kertas.marginCm.kanan) * (96 / 2.54);
 
   const semuaGambar = kumpulkanGambar(dataKarya.bab);
+  const semuaTabel = kumpulkanTabel(dataKarya.bab);
 
   const children = [];
 
@@ -191,6 +199,33 @@ async function renderDocx(dataKarya, template, outputPath) {
       new TableOfContents(rtl ? "قائمة الأشكال" : "Daftar Gambar", {
         hyperlink: true,
         stylesWithLevels: [new StyleLevel("CaptionGambar", 1)],
+        tabLeader: LeaderType.DOT,
+      })
+    );
+  }
+
+  // ---------- Daftar Tabel ----------
+  // Sama persis polanya dgn Daftar Gambar di atas - style kustom
+  // "CaptionTabel" tersendiri (BUKAN dipakai bareng "CaptionGambar") supaya
+  // Daftar Gambar dan Daftar Tabel masing-masing cuma menyisir keterangan
+  // miliknya sendiri, tidak saling bocor.
+  if (semuaTabel.length > 0) {
+    children.push(
+      paragrafRtlAware({
+        alignment: AlignmentType.CENTER,
+        pageBreakBefore: true,
+        spacing: { after: 400 },
+        children: [
+          new TextRun({
+            text: rtl ? "قائمة الجداول" : "DAFTAR TABEL",
+            bold: true,
+            ...propsFont(fontJudulBab),
+          }),
+        ],
+      }),
+      new TableOfContents(rtl ? "قائمة الجداول" : "Daftar Tabel", {
+        hyperlink: true,
+        stylesWithLevels: [new StyleLevel("CaptionTabel", 1)],
         tabLeader: LeaderType.DOT,
       })
     );
@@ -341,6 +376,80 @@ async function renderDocx(dataKarya, template, outputPath) {
         );
       });
     }
+
+    // ---------- Tabel BAB ini ----------
+    // Sama posisinya dgn Gambar (setelah teks+catatan kaki BAB, bukan
+    // disisip di tengah paragraf). Lebar kolom dibagi RATA di antara lebar
+    // konten halaman - cukup utk tabel data sederhana yg jadi target tahap
+    // ini (bukan tabel kompleks dgn merge sel dsb).
+    if (bab.tabel && bab.tabel.length > 0) {
+      bab.tabel.forEach((t, i) => {
+        const labelT = `${babIdx + 1}.${i + 1}`;
+        const kolom = t.kolom || [];
+        const baris = t.baris || [];
+        if (kolom.length === 0) return; // tabel tanpa kolom = tidak valid, lewati diam-diam (GUI sudah mencegah ini)
+        const lebarKolomTwip = Math.floor(cmToTwip(21 - template.kertas.marginCm.kiri - template.kertas.marginCm.kanan) / kolom.length);
+
+        const buatSelParagraf = (teks, tebal) =>
+          paragrafRtlAware({
+            alignment: AlignmentType.CENTER,
+            children: [new TextRun({ text: String(teks ?? ""), bold: !!tebal, ...propsFont(fontIsi - 2) })],
+          });
+
+        const barisHeader = new TableRow({
+          tableHeader: true,
+          children: kolom.map(
+            (judulKolom) =>
+              new TableCell({
+                width: { size: lebarKolomTwip, type: WidthType.DXA },
+                shading: { type: ShadingType.CLEAR, fill: "E8E3D8" },
+                children: [buatSelParagraf(judulKolom, true)],
+              })
+          ),
+        });
+        const barisData = baris.map(
+          (r) =>
+            new TableRow({
+              children: kolom.map(
+                (_, kIdx) =>
+                  new TableCell({
+                    width: { size: lebarKolomTwip, type: WidthType.DXA },
+                    children: [buatSelParagraf(r[kIdx], false)],
+                  })
+              ),
+            })
+        );
+
+        children.push(
+          new Paragraph({ spacing: { before: 200 }, children: [] }), // jarak kecil sebelum tabel
+          new Table({
+            rows: [barisHeader, ...barisData],
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            visuallyRightToLeft: rtl,
+            borders: {
+              top: { style: BorderStyle.SINGLE, size: 4, color: "999999" },
+              bottom: { style: BorderStyle.SINGLE, size: 4, color: "999999" },
+              left: { style: BorderStyle.SINGLE, size: 4, color: "999999" },
+              right: { style: BorderStyle.SINGLE, size: 4, color: "999999" },
+              insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
+              insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "CCCCCC" },
+            },
+          }),
+          paragrafRtlAware({
+            style: "CaptionTabel",
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 120, after: 300 },
+            children: [
+              new TextRun({
+                text: `${rtl ? "الجدول" : "Tabel"} ${labelT}: ${t.keterangan || ""}`,
+                bold: true,
+                ...propsFont(fontIsi - 2),
+              }),
+            ],
+          })
+        );
+      });
+    }
   }
 
   // ---------- Daftar Pustaka (khusus mode bodynote-apa) ----------
@@ -402,15 +511,22 @@ async function renderDocx(dataKarya, template, outputPath) {
   const doc = new Document({
     features: { updateFields: true },
     pageNumbers: estimatorHalaman,
-    // Style "CaptionGambar" didaftarkan di sini supaya TableOfContents
-    // Daftar Gambar di atas (yang menyisir lewat stylesWithLevels) bisa
-    // menemukannya - tanpa style terdaftar, Word tidak tahu style id ini
-    // valid dan field Daftar Gambar akan kosong saat dibuka.
+    // Style "CaptionGambar"/"CaptionTabel" didaftarkan di sini supaya
+    // TableOfContents Daftar Gambar/Daftar Tabel di atas (yang menyisir
+    // lewat stylesWithLevels) bisa menemukannya - tanpa style terdaftar,
+    // Word tidak tahu style id ini valid dan field daftarnya akan kosong
+    // saat dibuka.
     styles: {
       paragraphStyles: [
         {
           id: "CaptionGambar",
           name: "Caption Gambar",
+          basedOn: "Normal",
+          next: "Normal",
+        },
+        {
+          id: "CaptionTabel",
+          name: "Caption Tabel",
           basedOn: "Normal",
           next: "Normal",
         },

@@ -58,6 +58,33 @@ async function uji(templateId, jenis, bahasa = "id") {
     bab[1].gambar = [{ file: path.join(asetDir, "tidak-ada.png"), keterangan: "Gambar yang sengaja hilang" }];
   }
 
+  // Uji fitur sisip tabel: BAB I dikasih 1 tabel 3 kolom x 3 baris, BAB II
+  // dikasih 1 tabel 2 kolom x 1 baris dengan SATU sel SENGAJA kosong (uji
+  // tampilan sel kosong tidak merusak tabel) + 1 baris dengan JUMLAH SEL
+  // LEBIH SEDIKIT dari jumlah kolom (uji data "cacat" dari GUI yang mungkin
+  // belum lengkap diisi user, tidak boleh bikin renderer crash).
+  bab[0].tabel = [
+    {
+      keterangan: bahasa === "ar" ? "نتائج الاستبيان" : "Hasil rekap kuesioner",
+      kolom:
+        bahasa === "ar" ? ["الرقم", "المؤشر", "النسبة"] : ["No", "Indikator", "Persentase"],
+      baris: [
+        ["1", bahasa === "ar" ? "الدافع للتعلم" : "Motivasi belajar", "82%"],
+        ["2", bahasa === "ar" ? "الفهم" : "Pemahaman materi", "75%"],
+        ["3", bahasa === "ar" ? "المشاركة" : "Keaktifan", "90%"],
+      ],
+    },
+  ];
+  if (bab[1]) {
+    bab[1].tabel = [
+      {
+        keterangan: "Tabel dengan sel kosong dan baris tidak lengkap (uji ketahanan)",
+        kolom: ["Kolom A", "Kolom B"],
+        baris: [["Ada isi", ""], ["Cuma satu sel"]],
+      },
+    ];
+  }
+
   const dataKarya = {
     judul:
       bahasa === "ar"
