@@ -289,6 +289,73 @@ body.mode-rtl .item-gambar-bab-nama {
 }
 body.mode-rtl .item-gambar-bab { flex-direction: row-reverse; }
 
+/* ---------- Bagian "Tabel di BAB ini" ---------- */
+.daftar-tabel-bab { display: flex; flex-direction: column; gap: 14px; margin-bottom: 8px; }
+
+.item-tabel-bab {
+  padding: 10px;
+  border: 1px solid var(--garis);
+  border-radius: 4px;
+  background: var(--input-bg);
+}
+.item-tabel-bab-atas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.input-keterangan-tabel { flex: 1; font-size: 12.5px; padding: 5px 8px; }
+
+.grid-tabel-bab {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 8px;
+}
+.grid-tabel-bab td {
+  border: 1px solid var(--garis);
+  padding: 3px;
+  position: relative;
+}
+.grid-tabel-bab .sel-header-tabel { background: var(--krem); }
+.grid-tabel-bab .sel-header-tabel .input-sel-tabel { font-weight: 600; }
+.sel-header-wrap { display: flex; align-items: center; gap: 2px; }
+.sel-header-wrap .input-sel-tabel { min-width: 50px; }
+.input-sel-tabel {
+  width: 100%;
+  min-width: 70px;
+  box-sizing: border-box;
+  font-size: 12.5px;
+  padding: 5px 6px;
+  border: none;
+  background: transparent;
+  color: var(--tinta);
+}
+.input-sel-tabel:focus { outline: 2px solid var(--marun); outline-offset: -2px; }
+
+.btn-hapus-kolom {
+  background: transparent;
+  border: none;
+  color: var(--tinta-muda);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+.btn-hapus-kolom:hover { color: var(--merah-error); background: var(--error-bg); }
+
+.item-tabel-bab-tombol-grid { display: flex; gap: 8px; }
+.btn-grid-kecil {
+  border-color: var(--garis);
+  color: var(--tinta);
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.btn-grid-kecil:hover { background: var(--garis); }
+
+body.mode-rtl .item-tabel-bab-atas { flex-direction: row-reverse; }
+body.mode-rtl .item-tabel-bab-tombol-grid { flex-direction: row-reverse; justify-content: flex-end; }
+
 .pesan-error {
   margin-top: 14px;
   background: var(--error-bg);

@@ -69,6 +69,69 @@ async function main() {
   await win.screenshot({ path: path.join(__dirname, "test-output-screenshot-1-terisi.png"), fullPage: true });
   console.log("Screenshot 1 disimpan.");
 
+  console.log("\n=== Uji 5b: Tabel di BAB ini - tambah, isi, tambah baris/kolom, hapus kolom ===");
+  const kartuPertama = await win.$(".kartu-bab");
+  // "+ Tambah Tabel" & "+ Tambah Gambar" sama-sama pakai class
+  // "btn-tambah-gambar" (lihat buatBagianTabel() di renderer.js) - bedakan
+  // lewat teksnya.
+  const tombolTambahTabel = await kartuPertama.$$eval(
+    "button",
+    (btns) => btns.findIndex((b) => b.textContent.trim() === "+ Tambah Tabel")
+  );
+  if (tombolTambahTabel === -1) throw new Error('Tombol "+ Tambah Tabel" tidak ditemukan di kartu BAB pertama');
+  const semuaTombolKartu1 = await kartuPertama.$$("button");
+  await semuaTombolKartu1[tombolTambahTabel].click();
+  await tunggu(200);
+
+  let itemTabel = await win.$(".item-tabel-bab");
+  if (!itemTabel) throw new Error("Tabel baru tidak muncul setelah klik + Tambah Tabel");
+
+  await itemTabel.$eval(".input-keterangan-tabel", (el) => (el.value = ""));
+  await win.fill(".item-tabel-bab .input-keterangan-tabel", "Hasil uji coba otomatis");
+
+  // Default tabel baru: 2 kolom x 1 baris. Isi header kolom + 1 sel data.
+  const selInput = await win.$$(".item-tabel-bab .input-sel-tabel");
+  if (selInput.length !== 2 * 2) throw new Error(`Harusnya 4 input sel (2 header + 2 data), dapat ${selInput.length}`);
+  await selInput[0].fill("No");
+  await selInput[1].fill("Keterangan");
+  await selInput[2].fill("1");
+  await selInput[3].fill("Baris uji otomatis");
+
+  console.log("+ Baris");
+  await win.click(".item-tabel-bab .btn-grid-kecil >> text=+ Baris");
+  await tunggu(150);
+  let jumlahBarisData = await win.$$eval(".grid-tabel-bab tr", (trs) => trs.length - 1); // -1 utk baris header
+  if (jumlahBarisData !== 2) throw new Error(`Harusnya 2 baris data setelah klik +Baris, dapat ${jumlahBarisData}`);
+
+  console.log("+ Kolom");
+  await win.click(".item-tabel-bab .btn-grid-kecil >> text=+ Kolom");
+  await tunggu(150);
+  let jumlahKolomHeader = await win.$$eval(".grid-tabel-bab tr:first-child .sel-header-tabel", (tds) => tds.length);
+  if (jumlahKolomHeader !== 3) throw new Error(`Harusnya 3 kolom setelah klik +Kolom, dapat ${jumlahKolomHeader}`);
+  let selSetelahTambahKolom = await win.$$eval(".item-tabel-bab .input-sel-tabel", (els) => els.map((e) => e.value));
+  console.log("Isi sel setelah +Kolom (kolom baru harus kosong):", selSetelahTambahKolom);
+  if (selSetelahTambahKolom[0] !== "No" || selSetelahTambahKolom[3] !== "1") {
+    throw new Error("Isi sel lama berubah/hilang setelah tambah kolom - seharusnya tetap");
+  }
+
+  console.log("Hapus kolom pertama (×)");
+  await win.click(".grid-tabel-bab .sel-header-tabel .btn-hapus-kolom");
+  await tunggu(150);
+  jumlahKolomHeader = await win.$$eval(".grid-tabel-bab tr:first-child .sel-header-tabel", (tds) => tds.length);
+  if (jumlahKolomHeader !== 2) throw new Error(`Harusnya 2 kolom setelah hapus kolom, dapat ${jumlahKolomHeader}`);
+  let selSetelahHapusKolom = await win.$$eval(".item-tabel-bab .input-sel-tabel", (els) => els.map((e) => e.value));
+  console.log("Isi sel setelah hapus kolom pertama:", selSetelahHapusKolom);
+  if (selSetelahHapusKolom[0] !== "Keterangan") {
+    throw new Error('Kolom "No" seharusnya sudah terhapus, tapi header pertama bukan "Keterangan"');
+  }
+
+  console.log("Hapus Tabel (tombol utama)");
+  await win.click(".item-tabel-bab >> text=Hapus Tabel");
+  await tunggu(150);
+  itemTabel = await win.$(".item-tabel-bab");
+  if (itemTabel) throw new Error("Tabel masih ada setelah diklik Hapus Tabel");
+  console.log("Uji 5b selesai: tambah/isi/+Baris/+Kolom/hapus kolom/hapus tabel semua berfungsi.");
+
   console.log("\n=== Uji 6: Validasi judul kosong ditolak ===");
   await win.fill("#inp-judul", "");
   // panggil ekspor-uji langsung lewat evaluate ke window.api tidak representasikan tombol asli,

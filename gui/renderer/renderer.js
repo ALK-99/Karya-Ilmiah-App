@@ -136,6 +136,7 @@ function renderKartuBab() {
     kartu.appendChild(textarea);
 
     kartu.appendChild(buatBagianGambar(bab, idx));
+    kartu.appendChild(buatBagianTabel(bab, idx));
 
     daftarBab.appendChild(kartu);
   });
@@ -227,6 +228,205 @@ function buatBagianGambar(bab, idx) {
     jadwalkanAutosave();
   });
   bagian.appendChild(btnTambah);
+
+  return bagian;
+}
+
+// ---------- Bagian "Tabel di BAB ini" ----------
+// Mirip buatBagianGambar() di atas, tapi datanya diketik langsung (bukan
+// pilih file): kerangkaSekarang[idx].tabel = [{ keterangan, kolom:
+// ["Header A", ...], baris: [["r1c1","r1c2"], ...] }, ...] - field ini ikut
+// terbawa otomatis saat ekspor (lihat tabelHelper.js di engine).
+function buatBagianTabel(bab, idx) {
+  const rtl = bahasaSekarang === "ar";
+  const bagian = document.createElement("div");
+  bagian.className = "bagian-gambar bagian-tabel";
+
+  const label = document.createElement("div");
+  label.className = "bagian-gambar-judul";
+  label.textContent = rtl ? "الجداول في هذا الفصل" : "Tabel di BAB ini";
+  bagian.appendChild(label);
+
+  const daftarEl = document.createElement("div");
+  daftarEl.className = "daftar-tabel-bab";
+
+  (bab.tabel || []).forEach((t, tIdx) => {
+    // Jaga-jaga data draft lama/tidak lengkap: pastikan kolom & baris
+    // selalu array yang valid sebelum dipakai (hindari crash renderer
+    // kalau draft dibuat sebelum field ini ada).
+    if (!Array.isArray(t.kolom)) t.kolom = [];
+    if (!Array.isArray(t.baris)) t.baris = [];
+
+    const item = document.createElement("div");
+    item.className = "item-tabel-bab";
+
+    const barisAtas = document.createElement("div");
+    barisAtas.className = "item-tabel-bab-atas";
+
+    const inputKeterangan = document.createElement("input");
+    inputKeterangan.className = "input input-keterangan-tabel";
+    inputKeterangan.type = "text";
+    inputKeterangan.placeholder = rtl ? "وصف الجدول (يصبح تسمية توضيحية)..." : "Keterangan tabel (jadi caption)...";
+    inputKeterangan.value = t.keterangan || "";
+    inputKeterangan.dir = rtl ? "rtl" : "ltr";
+    inputKeterangan.addEventListener("input", () => {
+      kerangkaSekarang[idx].tabel[tIdx].keterangan = inputKeterangan.value;
+      jadwalkanAutosave();
+    });
+    barisAtas.appendChild(inputKeterangan);
+
+    const btnHapusTabel = document.createElement("button");
+    btnHapusTabel.type = "button";
+    btnHapusTabel.className = "btn btn-hapus-gambar";
+    btnHapusTabel.textContent = rtl ? "حذف الجدول" : "Hapus Tabel";
+    btnHapusTabel.addEventListener("click", () => {
+      kerangkaSekarang[idx].tabel.splice(tIdx, 1);
+      renderKartuBab();
+      jadwalkanAutosave();
+    });
+    barisAtas.appendChild(btnHapusTabel);
+    item.appendChild(barisAtas);
+
+    // ---- Grid kolom/baris ----
+    const grid = document.createElement("table");
+    grid.className = "grid-tabel-bab";
+    if (rtl) grid.dir = "rtl";
+
+    const buatSelInput = (nilai, onUbah, placeholder) => {
+      const td = document.createElement("td");
+      const inp = document.createElement("input");
+      inp.className = "input input-sel-tabel";
+      inp.type = "text";
+      inp.value = nilai || "";
+      if (placeholder) inp.placeholder = placeholder;
+      inp.dir = rtl ? "rtl" : "ltr";
+      inp.addEventListener("input", () => {
+        onUbah(inp.value);
+        jadwalkanAutosave();
+      });
+      td.appendChild(inp);
+      return td;
+    };
+
+    // Baris header (nama kolom) + tombol hapus kolom per kolom
+    const trHeader = document.createElement("tr");
+    t.kolom.forEach((namaKolom, kIdx) => {
+      const td = buatSelInput(
+        namaKolom,
+        (v) => (kerangkaSekarang[idx].tabel[tIdx].kolom[kIdx] = v),
+        rtl ? `العمود ${kIdx + 1}` : `Kolom ${kIdx + 1}`
+      );
+      td.className = "sel-header-tabel";
+      // Bungkus input+tombol × dalam div flex TERPISAH dari <td> (td tetap
+      // polos "table-cell" biar lebar kolomnya tetap sejajar dgn baris
+      // data di bawahnya - kalau <td>-nya sendiri dijadikan flex, lebar
+      // antar baris jadi tidak konsisten).
+      const inp = td.querySelector(".input-sel-tabel");
+      const wrap = document.createElement("div");
+      wrap.className = "sel-header-wrap";
+      td.removeChild(inp);
+      wrap.appendChild(inp);
+      const btnHapusKolom = document.createElement("button");
+      btnHapusKolom.type = "button";
+      btnHapusKolom.className = "btn-hapus-kolom";
+      btnHapusKolom.title = rtl ? "حذف هذا العمود" : "Hapus kolom ini";
+      btnHapusKolom.textContent = "×";
+      btnHapusKolom.addEventListener("click", () => {
+        kerangkaSekarang[idx].tabel[tIdx].kolom.splice(kIdx, 1);
+        kerangkaSekarang[idx].tabel[tIdx].baris.forEach((r) => r.splice(kIdx, 1));
+        renderKartuBab();
+        jadwalkanAutosave();
+      });
+      wrap.appendChild(btnHapusKolom);
+      td.appendChild(wrap);
+      trHeader.appendChild(td);
+    });
+    // sel kosong di ujung kanan header, tempat tombol "+ Kolom" nanti sejajar
+    trHeader.appendChild(document.createElement("td"));
+    grid.appendChild(trHeader);
+
+    // Baris-baris data
+    t.baris.forEach((barisData, rIdx) => {
+      const tr = document.createElement("tr");
+      t.kolom.forEach((_, kIdx) => {
+        const td = buatSelInput(barisData[kIdx], (v) => {
+          // jaga-jaga: baris draft lama bisa lebih pendek dari jumlah
+          // kolom sekarang (lihat catatan "data cacat" di tabelHelper.js
+          // sisi mesin) - tambal otomatis dgn string kosong.
+          while (kerangkaSekarang[idx].tabel[tIdx].baris[rIdx].length <= kIdx) {
+            kerangkaSekarang[idx].tabel[tIdx].baris[rIdx].push("");
+          }
+          kerangkaSekarang[idx].tabel[tIdx].baris[rIdx][kIdx] = v;
+        });
+        tr.appendChild(td);
+      });
+      const tdHapusBaris = document.createElement("td");
+      const btnHapusBaris = document.createElement("button");
+      btnHapusBaris.type = "button";
+      btnHapusBaris.className = "btn-hapus-kolom";
+      btnHapusBaris.title = rtl ? "حذف هذا الصف" : "Hapus baris ini";
+      btnHapusBaris.textContent = "×";
+      btnHapusBaris.addEventListener("click", () => {
+        kerangkaSekarang[idx].tabel[tIdx].baris.splice(rIdx, 1);
+        renderKartuBab();
+        jadwalkanAutosave();
+      });
+      tdHapusBaris.appendChild(btnHapusBaris);
+      tr.appendChild(tdHapusBaris);
+      grid.appendChild(tr);
+    });
+
+    item.appendChild(grid);
+
+    const barisTombolGrid = document.createElement("div");
+    barisTombolGrid.className = "item-tabel-bab-tombol-grid";
+
+    const btnTambahBaris = document.createElement("button");
+    btnTambahBaris.type = "button";
+    btnTambahBaris.className = "btn btn-ghost btn-grid-kecil";
+    btnTambahBaris.textContent = rtl ? "+ صف" : "+ Baris";
+    btnTambahBaris.addEventListener("click", () => {
+      const jumlahKolom = kerangkaSekarang[idx].tabel[tIdx].kolom.length;
+      kerangkaSekarang[idx].tabel[tIdx].baris.push(new Array(jumlahKolom).fill(""));
+      renderKartuBab();
+      jadwalkanAutosave();
+    });
+    barisTombolGrid.appendChild(btnTambahBaris);
+
+    const btnTambahKolom = document.createElement("button");
+    btnTambahKolom.type = "button";
+    btnTambahKolom.className = "btn btn-ghost btn-grid-kecil";
+    btnTambahKolom.textContent = rtl ? "+ عمود" : "+ Kolom";
+    btnTambahKolom.addEventListener("click", () => {
+      const tabelIni = kerangkaSekarang[idx].tabel[tIdx];
+      tabelIni.kolom.push(rtl ? `العمود ${tabelIni.kolom.length + 1}` : `Kolom ${tabelIni.kolom.length + 1}`);
+      tabelIni.baris.forEach((r) => r.push(""));
+      renderKartuBab();
+      jadwalkanAutosave();
+    });
+    barisTombolGrid.appendChild(btnTambahKolom);
+
+    item.appendChild(barisTombolGrid);
+    daftarEl.appendChild(item);
+  });
+
+  bagian.appendChild(daftarEl);
+
+  const btnTambahTabel = document.createElement("button");
+  btnTambahTabel.type = "button";
+  btnTambahTabel.className = "btn btn-ghost btn-tambah-gambar";
+  btnTambahTabel.textContent = rtl ? "+ أضف جدولا" : "+ Tambah Tabel";
+  btnTambahTabel.addEventListener("click", () => {
+    if (!kerangkaSekarang[idx].tabel) kerangkaSekarang[idx].tabel = [];
+    kerangkaSekarang[idx].tabel.push({
+      keterangan: "",
+      kolom: rtl ? ["العمود 1", "العمود 2"] : ["Kolom 1", "Kolom 2"],
+      baris: [["", ""]],
+    });
+    renderKartuBab();
+    jadwalkanAutosave();
+  });
+  bagian.appendChild(btnTambahTabel);
 
   return bagian;
 }
