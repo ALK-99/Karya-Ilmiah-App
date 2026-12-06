@@ -132,6 +132,28 @@ async function main() {
   if (itemTabel) throw new Error("Tabel masih ada setelah diklik Hapus Tabel");
   console.log("Uji 5b selesai: tambah/isi/+Baris/+Kolom/hapus kolom/hapus tabel semua berfungsi.");
 
+  console.log("\n=== Uji 5c: Panel Pengaturan AI (Ollama) - harus gagal dengan sopan tanpa Ollama ===");
+  // Sandbox uji ini TIDAK punya Ollama terpasang/jalan - jadi ini sekaligus
+  // menguji skenario paling penting: aplikasi tidak boleh crash atau
+  // nyangkut kalau Ollama tidak ada, dan harus kasih panduan pemasangan.
+  await tunggu(500); // beri waktu pengecekan otomatis saat startup (cekOllama() di mulai()) selesai
+  let statusTeks = await win.textContent("#status-ollama");
+  console.log("Status Ollama (otomatis saat startup):", statusTeks);
+  let selDisabled = await win.$eval("#sel-model-ai", (el) => el.disabled);
+  if (!selDisabled) throw new Error("Dropdown model AI harusnya disabled waktu Ollama tidak terhubung");
+  let panduanHidden = await win.$eval("#panduan-ollama", (el) => el.hidden);
+  if (panduanHidden) throw new Error("Panduan pemasangan Ollama harusnya tampil waktu tidak terhubung");
+  console.log("Dropdown model AI disabled:", selDisabled, "| Panduan tampil:", !panduanHidden);
+
+  console.log("Klik ulang 'Cek Koneksi Ollama' - harus tetap tidak error");
+  await win.click("#btn-cek-ollama");
+  await tunggu(500);
+  statusTeks = await win.textContent("#status-ollama");
+  console.log("Status Ollama setelah klik ulang:", statusTeks);
+  const tombolMasihAda = await win.$("#btn-cek-ollama");
+  if (!tombolMasihAda) throw new Error("Tombol Cek Koneksi Ollama hilang/crash setelah diklik");
+  console.log("Uji 5c selesai: panel AI gagal dengan sopan tanpa Ollama, tidak crash.");
+
   console.log("\n=== Uji 6: Validasi judul kosong ditolak ===");
   await win.fill("#inp-judul", "");
   // panggil ekspor-uji langsung lewat evaluate ke window.api tidak representasikan tombol asli,

@@ -19,10 +19,15 @@ const bannerDraft = document.getElementById("banner-draft");
 const bannerDraftTeks = document.getElementById("banner-draft-teks");
 const btnDraftLanjut = document.getElementById("btn-draft-lanjut");
 const btnDraftBaru = document.getElementById("btn-draft-baru");
+const statusOllama = document.getElementById("status-ollama");
+const btnCekOllama = document.getElementById("btn-cek-ollama");
+const selModelAi = document.getElementById("sel-model-ai");
+const panduanOllama = document.getElementById("panduan-ollama");
 
 let daftarTemplateInfo = [];
 let kerangkaSekarang = []; // array {nomor, judul, paragraf}
 let bahasaSekarang = "id";
+let modelAiTersimpan = ""; // dipulihkan dari pengaturan-ai.json saat start
 
 const NAMA_BAHASA = { id: "Indonesia", ar: "Arab (العربية)", en: "Inggris (belum tersedia)" };
 
@@ -609,6 +614,69 @@ async function eksporSebagai(format) {
   setStatus(`Tersimpan: ${hasil.path}`);
 }
 
+// ---------- Tahap 4a: Pengaturan AI (Ollama) ----------
+// Panel ini murni "pengaturan aplikasi" (terpisah dari draft naskah):
+// nyala/matinya terdeteksi Ollama dan pilihan model tidak ikut
+// autosave draft, disimpan sendiri lewat aiPengaturanSimpan().
+async function cekOllama() {
+  statusOllama.textContent = "Memeriksa koneksi ke Ollama...";
+  statusOllama.className = "status-note";
+  btnCekOllama.disabled = true;
+
+  const hasil = await window.api.ollamaStatus();
+
+  btnCekOllama.disabled = false;
+
+  if (!hasil.terhubung) {
+    statusOllama.textContent = hasil.pesan || "Tidak bisa terhubung ke Ollama.";
+    statusOllama.className = "status-note draft";
+    panduanOllama.hidden = false;
+    selModelAi.innerHTML = "";
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "(Cek koneksi dulu)";
+    selModelAi.appendChild(opt);
+    selModelAi.disabled = true;
+    return;
+  }
+
+  panduanOllama.hidden = true;
+
+  if (hasil.model.length === 0) {
+    statusOllama.textContent = "Ollama terhubung, tapi belum ada model yang di-download.";
+    statusOllama.className = "status-note draft";
+    selModelAi.innerHTML = "";
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "(Belum ada model - lihat panduan di atas)";
+    selModelAi.appendChild(opt);
+    selModelAi.disabled = true;
+    panduanOllama.hidden = false;
+    return;
+  }
+
+  statusOllama.textContent = `✓ Ollama terhubung - ${hasil.model.length} model ditemukan.`;
+  statusOllama.className = "status-note verified";
+
+  selModelAi.innerHTML = "";
+  for (const nama of hasil.model) {
+    const opt = document.createElement("option");
+    opt.value = nama;
+    opt.textContent = nama;
+    selModelAi.appendChild(opt);
+  }
+  selModelAi.disabled = false;
+  // pertahankan pilihan tersimpan sebelumnya kalau modelnya masih ada
+  if (modelAiTersimpan && hasil.model.includes(modelAiTersimpan)) {
+    selModelAi.value = modelAiTersimpan;
+  } else {
+    // belum ada pilihan tersimpan (atau modelnya sudah tidak ada) - pakai
+    // yang pertama dan simpan sebagai default baru
+    modelAiTersimpan = selModelAi.value;
+    window.api.aiPengaturanSimpan({ model: modelAiTersimpan });
+  }
+}
+
 async function mulai() {
   // status pembaruan aplikasi (auto-update) - tidak aktif waktu development,
   // cuma muncul di aplikasi yang sudah di-install dari .exe
@@ -658,6 +726,18 @@ async function mulai() {
   btnWord.addEventListener("click", () => eksporSebagai("word"));
   btnPdf.addEventListener("click", () => eksporSebagai("pdf"));
   btnPpt.addEventListener("click", () => eksporSebagai("powerpoint"));
+
+  // --- Tahap 4a: Pengaturan AI (Ollama) ---
+  const pengaturanAi = await window.api.aiPengaturanAmbil();
+  modelAiTersimpan = pengaturanAi.model || "";
+  btnCekOllama.addEventListener("click", cekOllama);
+  selModelAi.addEventListener("change", () => {
+    modelAiTersimpan = selModelAi.value;
+    window.api.aiPengaturanSimpan({ model: modelAiTersimpan });
+  });
+  // Cek sekali otomatis saat aplikasi dibuka - diam-diam, tidak memblokir
+  // tampilan lain kalau lambat/gagal (misal belum terpasang Ollama).
+  cekOllama();
 
   // isi tahun otomatis dgn tahun berjalan kalau belum diisi (cek draft di
   // bawah bisa menimpanya lagi kalau ada draft tersimpan dgn tahun lain)

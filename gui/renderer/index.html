@@ -57,6 +57,33 @@
       <label class="field-label" for="inp-tahun">Tahun</label>
       <input id="inp-tahun" class="input" type="text" inputmode="numeric" placeholder="2026" />
 
+      <hr class="divider" />
+
+      <h2 class="panel-title">Pengaturan AI (Ollama)</h2>
+      <p class="hint">
+        Fitur AI (parafrase, brainstorm judul, dll) jalan 100% lokal lewat
+        <strong>Ollama</strong> - gratis, tanpa langganan, tanpa internet
+        setelah model di-download. Fitur ini opsional; aplikasi tetap bisa
+        dipakai penuh tanpa Ollama.
+      </p>
+      <p id="status-ollama" class="status-note">Status belum dicek.</p>
+      <button id="btn-cek-ollama" type="button" class="btn btn-ghost btn-cek-ollama">Cek Koneksi Ollama</button>
+
+      <label class="field-label" for="sel-model-ai">Model AI</label>
+      <select id="sel-model-ai" class="input" disabled>
+        <option value="">(Cek koneksi dulu)</option>
+      </select>
+
+      <div id="panduan-ollama" class="panduan-ollama" hidden>
+        <p class="hint">Ollama belum terdeteksi. Cara memasangnya:</p>
+        <ol class="hint">
+          <li>Buka <strong>ollama.com/download</strong> di browser, unduh installer Windows</li>
+          <li>Jalankan installer, ikuti langkah pemasangannya</li>
+          <li>Buka aplikasi <strong>Command Prompt</strong>, ketik: <code>ollama pull qwen2.5:7b</code> lalu tekan Enter (unduh model AI, sekali saja, ukuran ±5 GB)</li>
+          <li>Kembali ke aplikasi ini, klik "Cek Koneksi Ollama" lagi</li>
+        </ol>
+      </div>
+
       <div id="pesan-error" class="pesan-error" hidden></div>
     </aside>
 

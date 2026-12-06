@@ -356,6 +356,35 @@ body.mode-rtl .item-gambar-bab { flex-direction: row-reverse; }
 body.mode-rtl .item-tabel-bab-atas { flex-direction: row-reverse; }
 body.mode-rtl .item-tabel-bab-tombol-grid { flex-direction: row-reverse; justify-content: flex-end; }
 
+/* ---------- Bagian "Pengaturan AI (Ollama)" ---------- */
+/* .btn-ghost aslinya didesain buat latar GELAP (topbar) - teksnya krem.
+   Panel ini latarnya terang (krem-panel), jadi warnanya perlu ditimpa
+   sama seperti .btn-tambah-gambar & .banner-draft-aksi .btn-ghost di atas,
+   supaya tidak jadi teks krem di atas latar krem (nyaris tak kebaca). */
+.btn-cek-ollama {
+  margin: 6px 0 4px 0;
+  width: 100%;
+  border-color: var(--garis);
+  color: var(--tinta);
+}
+.btn-cek-ollama:hover { background: var(--garis); }
+.panduan-ollama {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--krem);
+  border: 1px dashed var(--garis);
+  border-radius: 4px;
+}
+.panduan-ollama ol { margin: 4px 0 0 0; padding-left: 18px; }
+.panduan-ollama li { margin-bottom: 4px; }
+.panduan-ollama code {
+  background: var(--input-bg);
+  border: 1px solid var(--garis);
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 11.5px;
+}
+
 .pesan-error {
   margin-top: 14px;
   background: var(--error-bg);

@@ -22,6 +22,12 @@ const { buatKerangka, JENIS_VALID } = require(lokasiEngine("src/core/structureBu
 const { renderDocx } = require(lokasiEngine("src/core/docxRenderer"));
 const { renderPdf } = require(lokasiEngine("src/core/pdfRenderer"));
 const { renderPptx } = require(lokasiEngine("src/core/pptxRenderer"));
+// ollamaClient ada di folder gui sendiri (bukan di engine) karena ini murni
+// urusan aplikasi desktop ngobrol ke server lokal - bukan logika
+// pembuatan dokumen seperti modul-modul engine di atas. tanyaOllama()
+// (kirim prompt, dapat jawaban) belum dipakai di Tahap 4a ini - menyusul
+// di Tahap 4b dst begitu ada fitur yang benar-benar memakainya.
+const { cekStatusOllama } = require(path.join(__dirname, "ollamaClient"));
 
 // Tahap 2: template Arab (stai-ali-ar) sudah diaktifkan - RTL, font Amiri,
 // dan urutan kata sudah diverifikasi lewat tangkapan layar nyata (docx,
@@ -223,6 +229,42 @@ ipcMain.handle("app:draft-hapus", () => {
     if (fs.existsSync(p)) fs.unlinkSync(p);
     return { ok: true };
   } catch (err) {
+    return { ok: false, pesan: err.message };
+  }
+});
+
+// ---------- Tahap 4a: Integrasi Ollama (AI lokal gratis) ----------
+// Pengaturan AI (model yang dipilih user) disimpan terpisah dari draft
+// naskah - ini "pengaturan aplikasi", bukan "isi dokumen yang sedang
+// dikerjakan", jadi tetap tersimpan walau user mulai dokumen baru.
+function lokasiPengaturanAi() {
+  return path.join(app.getPath("userData"), "pengaturan-ai.json");
+}
+
+ipcMain.handle("app:ollama-status", async () => {
+  // cekStatusOllama() sendiri sudah menangani semua jenis kegagalan
+  // (Ollama belum terpasang, belum jalan, timeout) tanpa melempar error -
+  // jadi di sini tidak perlu try/catch tambahan.
+  return cekStatusOllama();
+});
+
+ipcMain.handle("app:ai-pengaturan-ambil", () => {
+  try {
+    const p = lokasiPengaturanAi();
+    if (!fs.existsSync(p)) return { model: "" };
+    return JSON.parse(fs.readFileSync(p, "utf-8"));
+  } catch (err) {
+    console.error("Gagal membaca pengaturan AI:", err.message);
+    return { model: "" };
+  }
+});
+
+ipcMain.handle("app:ai-pengaturan-simpan", (event, pengaturan) => {
+  try {
+    fs.writeFileSync(lokasiPengaturanAi(), JSON.stringify(pengaturan, null, 2), "utf-8");
+    return { ok: true };
+  } catch (err) {
+    console.error("Gagal menyimpan pengaturan AI:", err.message);
     return { ok: false, pesan: err.message };
   }
 });

@@ -12,4 +12,8 @@ contextBridge.exposeInMainWorld("api", {
   draftSimpan: (data) => ipcRenderer.invoke("app:draft-simpan", data),
   draftAmbil: () => ipcRenderer.invoke("app:draft-ambil"),
   draftHapus: () => ipcRenderer.invoke("app:draft-hapus"),
+  // Tahap 4a: Integrasi Ollama
+  ollamaStatus: () => ipcRenderer.invoke("app:ollama-status"),
+  aiPengaturanAmbil: () => ipcRenderer.invoke("app:ai-pengaturan-ambil"),
+  aiPengaturanSimpan: (data) => ipcRenderer.invoke("app:ai-pengaturan-simpan", data),
 });
